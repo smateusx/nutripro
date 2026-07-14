@@ -1,0 +1,87 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(uid())).data;
+    }
+
+    function isNutritionist() {
+      return signedIn() && userDoc().role == 'nutritionist';
+    }
+
+    function isPatient() {
+      return signedIn() && userDoc().role == 'patient';
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && uid() == userId;
+      allow create: if signedIn() && uid() == userId;
+      allow update: if signedIn() && uid() == userId;
+    }
+
+    match /patients/{patientId} {
+      allow read: if signedIn() && (
+        resource.data.nutritionistId == uid() ||
+        resource.data.patientUserId == uid()
+      );
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update: if signedIn() && (
+        resource.data.nutritionistId == uid() ||
+        (resource.data.patientUserId == null && request.resource.data.patientUserId == uid()) ||
+        resource.data.patientUserId == uid()
+      );
+      allow delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
+
+    match /anamneses/{anamnesisId} {
+      allow read: if isNutritionist() && resource.data.nutritionistId == uid();
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
+
+    match /prescriptions/{prescriptionId} {
+      allow read: if signedIn() && (
+        resource.data.nutritionistId == uid() ||
+        get(/databases/$(database)/documents/patients/$(resource.data.patientId)).data.patientUserId == uid()
+      );
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
+
+    match /foods/{foodId} {
+      allow read: if signedIn();
+      allow create: if isNutritionist() && (
+        request.resource.data.source == 'seed' ||
+        request.resource.data.nutritionistId == uid()
+      );
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
+
+    match /mealLogs/{logId} {
+      allow read: if signedIn() && (
+        resource.data.patientUserId == uid() ||
+        resource.data.nutritionistId == uid()
+      );
+      allow create: if isPatient() && request.resource.data.patientUserId == uid();
+      allow update, delete: if signedIn() && resource.data.patientUserId == uid();
+    }
+
+    match /invites/{code} {
+      allow read: if signedIn();
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update: if signedIn() && (
+        resource.data.nutritionistId == uid() ||
+        (resource.data.status == 'pending' && request.resource.data.acceptedByUid == uid())
+      );
+    }
+  }
+}

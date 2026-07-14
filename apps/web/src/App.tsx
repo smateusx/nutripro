@@ -1,0 +1,31 @@
+import { Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/AppShell';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { LoginPage, RegisterPage } from './pages/Auth';
+import { DashboardPage } from './pages/Dashboard';
+import { LandingPage } from './pages/Landing';
+import { PatientDetailPage, PatientFormPage, PatientsPage } from './pages/Patients';
+import { PrescriptionEditorPage } from './pages/Prescription';
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/cadastro" element={<RegisterPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/app" element={<AppShell />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="pacientes" element={<PatientsPage />} />
+          <Route path="pacientes/novo" element={<PatientFormPage />} />
+          <Route path="pacientes/:id" element={<PatientDetailPage />} />
+          <Route path="pacientes/:id/prescricao" element={<PrescriptionEditorPage />} />
+          <Route
+            path="pacientes/:id/prescricao/:prescriptionId"
+            element={<PrescriptionEditorPage />}
+          />
+        </Route>
+      </Route>
+    </Routes>
+  );
+}

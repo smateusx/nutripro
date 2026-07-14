@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  MEAL_TEMPLATES,
+  scaleNutrients,
+  prescriptionTotals,
+  type FoodItem,
+  type Meal,
+  type PrescriptionItem,
+} from '@nutripro/shared';
+import { useAuth } from '../lib/auth';
+import {
+  activatePrescription,
+  getPrescription,
+  listFoods,
+  savePrescription,
+} from '../lib/api';
+import './Prescription.css';
+
+function emptyMeals(): Meal[] {
+  return MEAL_TEMPLATES.slice(0, 5).map((t) => ({
+    id: t.id,
+    name: t.name,
+    time: t.time,
+    items: [],
+  }));
+}
+
+export function PrescriptionEditorPage() {
+  const { id: patientId = '', prescriptionId } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [foods, setFoods] = useState<FoodItem[]>([]);
+  const [title, setTitle] = useState('Plano alimentar');
+  const [notes, setNotes] = useState('');
+  const [meals, setMeals] = useState<Meal[]>(emptyMeals);
+  const [search, setSearch] = useState('');
+  const [activeMealId, setActiveMealId] = useState(MEAL_TEMPLATES[0]!.id);
+  const [savedId, setSavedId] = useState<string | undefined>(prescriptionId);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(false);
+
+  const totals = useMemo(() => prescriptionTotals(meals), [meals]);
+
+  const filteredFoods = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return foods.slice(0, 40);
+    return foods.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 40);
+  }, [foods, search]);
+
+  useEffect(() => {
+    if (!user) return;
+    listFoods(user.uid)
+      .then(setFoods)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Erro ao carregar alimentos'));
+  }, [user]);
+
+  useEffect(() => {
+    if (!prescriptionId) return;
+    getPrescription(prescriptionId).then((rx) => {
+      if (!rx) return;
+      setTitle(rx.title);
+      setNotes(rx.notes || '');
+      setMeals(rx.meals?.length ? rx.meals : emptyMeals());
+      setSavedId(rx.id);
+    });
+  }, [prescriptionId]);
+
+  function addFood(food: FoodItem) {
+    const grams = food.servingGrams || 100;
+    const item: PrescriptionItem = {
+      foodId: food.id,
+      foodName: food.name,
+      quantityGrams: grams,
+      nutrients: scaleNutrients(food.nutrientsPer100g, grams),
+    };
+    setMeals((prev) =>
+      prev.map((m) => (m.id === activeMealId ? { ...m, items: [...m.items, item] } : m)),
+    );
+  }
+
+  function updateItemGrams(mealId: string, index: number, grams: number) {
+    setMeals((prev) =>
+      prev.map((m) => {
+        if (m.id !== mealId) return m;
+        const items = m.items.map((it, i) => {
+          if (i !== index) return it;
+          const food = foods.find((f) => f.id === it.foodId);
+          const per100 = food?.nutrientsPer100g ?? {
+            kcal: (it.nutrients.kcal / it.quantityGrams) * 100,
+            protein: (it.nutrients.protein / it.quantityGrams) * 100,
+            carbs: (it.nutrients.carbs / it.quantityGrams) * 100,
+            fat: (it.nutrients.fat / it.quantityGrams) * 100,
+            fiber: ((it.nutrients.fiber ?? 0) / it.quantityGrams) * 100,
+          };
+          return {
+            ...it,
+            quantityGrams: grams,
+            nutrients: scaleNutrients(per100, grams),
+          };
+        });
+        return { ...m, items };
+      }),
+    );
+  }
+
+  function removeItem(mealId: string, index: number) {
+    setMeals((prev) =>
+      prev.map((m) =>
+        m.id === mealId ? { ...m, items: m.items.filter((_, i) => i !== index) } : m,
+      ),
+    );
+  }
+
+  async function save(asActive = false) {
+    if (!user || !patientId) return;
+    setBusy(true);
+    setError('');
+    try {
+      const id = await savePrescription({
+        id: savedId,
+        patientId,
+        nutritionistId: user.uid,
+        title,
+        status: 'draft',
+        meals,
+        notes,
+        totals,
+      });
+      setSavedId(id);
+      if (asActive) {
+        await activatePrescription(id, patientId, user.uid);
+      }
+      navigate(`/app/pacientes/${patientId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao salvar prescrição');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rx-page">
+      <div className="page-header">
+        <div>
+          <h1>Prescrição alimentar</h1>
+          <p>
+            <Link to={`/app/pacientes/${patientId}`}>Voltar ao paciente</Link>
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={() => setPreview((v) => !v)}>
+            {preview ? 'Editar' : 'Preview paciente'}
+          </button>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => save(false)}>
+            Salvar rascunho
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => save(true)}>
+            Ativar plano
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="alert error">{error}</div>}
+
+      <div className="macros" style={{ marginBottom: '1rem' }}>
+        <div className="macro-pill">
+          <strong>{totals.kcal}</strong>
+          <span>kcal</span>
+        </div>
+        <div className="macro-pill">
+          <strong>{totals.protein}g</strong>
+          <span>Proteína</span>
+        </div>
+        <div className="macro-pill">
+          <strong>{totals.carbs}g</strong>
+          <span>Carboidrato</span>
+        </div>
+        <div className="macro-pill">
+          <strong>{totals.fat}g</strong>
+          <span>Gordura</span>
+        </div>
+      </div>
+
+      {preview ? (
+        <section className="card-panel patient-preview">
+          <h2>{title}</h2>
+          {notes && <p className="preview-notes">{notes}</p>}
+          {meals.map((meal) => (
+            <div key={meal.id} className="preview-meal">
+              <div className="preview-meal-head">
+                <strong>{meal.name}</strong>
+                <span>{meal.time}</span>
+              </div>
+              {meal.items.length === 0 ? (
+                <p>Sem itens</p>
+              ) : (
+                <ul>
+                  {meal.items.map((it, idx) => (
+                    <li key={`${it.foodId}-${idx}`}>
+                      {it.foodName} · {it.quantityGrams}g · {it.nutrients.kcal} kcal
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </section>
+      ) : (
+        <div className="rx-layout">
+          <section className="card-panel">
+            <div className="field" style={{ marginBottom: '1rem' }}>
+              <label>Título do plano</label>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} />
+            </div>
+            <div className="meal-tabs">
+              {meals.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={m.id === activeMealId ? 'active' : ''}
+                  onClick={() => setActiveMealId(m.id)}
+                >
+                  {m.name}
+                  <small>{m.items.length}</small>
+                </button>
+              ))}
+            </div>
+
+            {meals
+              .filter((m) => m.id === activeMealId)
+              .map((meal) => (
+                <div key={meal.id} className="meal-editor">
+                  {meal.items.length === 0 ? (
+                    <p style={{ color: 'var(--np-muted)' }}>
+                      Selecione alimentos à direita para montar esta refeição.
+                    </p>
+                  ) : (
+                    <ul className="item-list">
+                      {meal.items.map((it, idx) => (
+                        <li key={`${it.foodId}-${idx}`}>
+                          <div>
+                            <strong>{it.foodName}</strong>
+                            <span>
+                              {it.nutrients.kcal} kcal · P {it.nutrients.protein}g · C{' '}
+                              {it.nutrients.carbs}g · G {it.nutrients.fat}g
+                            </span>
+                          </div>
+                          <div className="item-actions">
+                            <input
+                              type="number"
+                              min={1}
+                              value={it.quantityGrams}
+                              onChange={(e) =>
+                                updateItemGrams(meal.id, idx, Number(e.target.value) || 1)
+                              }
+                            />
+                            <span>g</span>
+                            <button type="button" className="btn btn-ghost" onClick={() => removeItem(meal.id, idx)}>
+                              Remover
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+
+            <div className="field" style={{ marginTop: '1rem' }}>
+              <label>Notas para o paciente</label>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
+          </section>
+
+          <aside className="card-panel food-picker">
+            <h2 style={{ fontSize: '1.1rem' }}>Alimentos</h2>
+            <div className="field">
+              <label htmlFor="food-search">Buscar</label>
+              <input
+                id="food-search"
+                placeholder="Ex: frango, aveia…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <ul className="food-list">
+              {filteredFoods.map((food) => (
+                <li key={food.id}>
+                  <div>
+                    <strong>{food.name}</strong>
+                    <span>
+                      {food.servingLabel} · {food.nutrientsPer100g.kcal} kcal/100g
+                    </span>
+                  </div>
+                  <button type="button" className="btn btn-secondary" onClick={() => addFood(food)}>
+                    +
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,21 @@
+{
+  "name": "nutripro",
+  "private": true,
+  "version": "0.1.0",
+  "description": "NutriPro — SaaS para nutricionistas",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "firebase/functions"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @nutripro/web",
+    "dev:mobile": "npm run start -w @nutripro/mobile",
+    "build:web": "npm run build -w @nutripro/web",
+    "build:shared": "npm run build -w @nutripro/shared",
+    "typecheck": "npm run typecheck -w @nutripro/shared && npm run build -w @nutripro/web --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

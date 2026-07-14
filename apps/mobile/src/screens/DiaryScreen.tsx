@@ -1,0 +1,155 @@
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import type { MealLog } from '@nutripro/shared';
+import { useAuth } from '../lib/auth';
+import { createMealLog, listMealLogs } from '../lib/api';
+import { colors } from '../theme';
+
+export function DiaryScreen() {
+  const { user, patient } = useAuth();
+  const [logs, setLogs] = useState<MealLog[]>([]);
+  const [notes, setNotes] = useState('');
+  const [mealName, setMealName] = useState('Refeição');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!patient) return;
+    setLoading(true);
+    try {
+      setLogs(await listMealLogs(patient.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar diário');
+    } finally {
+      setLoading(false);
+    }
+  }, [patient]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  async function onSave() {
+    if (!user || !patient || !notes.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await createMealLog({
+        patientId: patient.id,
+        nutritionistId: patient.nutritionistId,
+        patientUserId: user.uid,
+        date: new Date().toISOString().slice(0, 10),
+        mealName,
+        notes: notes.trim(),
+        photoUrl: null,
+      });
+      setNotes('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao salvar');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!patient) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.muted}>Vincule-se a um nutricionista para registrar o diário.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ padding: 20 }}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+    >
+      <Text style={styles.title}>Diário alimentar</Text>
+      <Text style={styles.muted}>Registre o que comeu — seu nutri acompanha no painel.</Text>
+
+      <TextInput
+        style={styles.input}
+        placeholder="Refeição (ex: Almoço)"
+        placeholderTextColor={colors.muted}
+        value={mealName}
+        onChangeText={setMealName}
+      />
+      <TextInput
+        style={[styles.input, styles.area]}
+        placeholder="O que você comeu?"
+        placeholderTextColor={colors.muted}
+        multiline
+        value={notes}
+        onChangeText={setNotes}
+      />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable style={styles.button} onPress={onSave} disabled={busy}>
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Registrar</Text>}
+      </Pressable>
+
+      <Text style={styles.section}>Últimos registros</Text>
+      {logs.length === 0 ? (
+        <Text style={styles.muted}>Nada ainda.</Text>
+      ) : (
+        logs.map((log) => (
+          <View key={log.id} style={styles.card}>
+            <Text style={styles.cardTitle}>
+              {log.mealName || 'Refeição'} · {log.date}
+            </Text>
+            <Text style={styles.cardBody}>{log.notes}</Text>
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.cream },
+  center: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.cream },
+  title: { fontSize: 28, fontWeight: '700', color: colors.green900 },
+  muted: { color: colors.muted, marginBottom: 16, marginTop: 4 },
+  input: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(20,32,26,0.1)',
+    color: colors.ink,
+  },
+  area: { minHeight: 100, textAlignVertical: 'top' },
+  button: {
+    backgroundColor: colors.green700,
+    borderRadius: 999,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  buttonText: { color: '#fff', fontWeight: '700' },
+  section: { fontSize: 18, fontWeight: '700', color: colors.green900, marginBottom: 10 },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+  },
+  cardTitle: { fontWeight: '700', color: colors.green900, marginBottom: 4 },
+  cardBody: { color: colors.ink },
+  error: { color: '#b42318', marginBottom: 8 },
+});

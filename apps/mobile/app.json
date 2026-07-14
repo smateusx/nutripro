@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "NutriPro Paciente",
+    "slug": "nutripro-paciente",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#1B6B4A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nutripro.paciente"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1B6B4A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.nutripro.paciente"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
