@@ -13,9 +13,9 @@
 }
 
 .meal-tabs button {
-  border: 1px solid rgba(20, 32, 26, 0.1);
-  background: var(--np-cream);
-  border-radius: 999px;
+  border: 1px solid var(--np-line);
+  background: var(--np-green-50);
+  border-radius: 10px;
   padding: 0.55rem 0.85rem;
   display: inline-flex;
   align-items: center;
@@ -49,8 +49,9 @@
   gap: 0.75rem;
   align-items: center;
   padding: 0.75rem;
-  border-radius: 12px;
-  background: var(--np-cream);
+  border-radius: 10px;
+  background: var(--np-green-50);
+  border: 1px solid var(--np-line);
 }
 
 .item-list strong,

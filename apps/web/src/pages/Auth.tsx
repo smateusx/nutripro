@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { friendlyFirebaseError } from '../lib/errors';
 import { useToast } from '../components/Toast';
+import { BrandLogo } from '../components/BrandLogo';
 import './Auth.css';
 
 export function LoginPage() {
@@ -34,8 +35,8 @@ export function LoginPage() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={onSubmit} noValidate>
-        <Link to="/" className="auth-brand">
-          NutriPro
+        <Link to="/" aria-label="NutriPro início">
+          <BrandLogo size={34} />
         </Link>
         <h1>Entrar</h1>
         <p>Acesse seu consultório digital.</p>
@@ -50,7 +51,7 @@ export function LoginPage() {
           </div>
         )}
         <div className="field">
-          <label htmlFor="email">E-mail</label>
+          <label htmlFor="email">Email</label>
           <input
             id="email"
             type="email"
@@ -61,7 +62,7 @@ export function LoginPage() {
             aria-describedby="email-hint"
           />
           <span id="email-hint" className="field-hint">
-            Use o mesmo e-mail do cadastro.
+            Use o mesmo email do cadastro.
           </span>
         </div>
         <div className="field">
@@ -122,8 +123,8 @@ export function RegisterPage() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={onSubmit} noValidate>
-        <Link to="/" className="auth-brand">
-          NutriPro
+        <Link to="/" aria-label="NutriPro início">
+          <BrandLogo size={34} />
         </Link>
         <h1>Começar grátis</h1>
         <p>Cadastre-se e atenda seu primeiro paciente em minutos.</p>
@@ -144,10 +145,10 @@ export function RegisterPage() {
         <div className="field">
           <label htmlFor="crn">CRN (opcional)</label>
           <input id="crn" value={crn} onChange={(e) => setCrn(e.target.value)} />
-          <span className="field-hint">Pode preencher depois nas configurações da conta.</span>
+          <span className="field-hint">Pode preencher depois nas configurações.</span>
         </div>
         <div className="field">
-          <label htmlFor="email">E-mail</label>
+          <label htmlFor="email">Email</label>
           <input
             id="email"
             type="email"

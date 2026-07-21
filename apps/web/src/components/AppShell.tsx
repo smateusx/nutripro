@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { BrandLogo } from './BrandLogo';
 import './AppShell.css';
 
 export function AppShell() {
@@ -28,9 +29,14 @@ export function AppShell() {
       </a>
 
       <aside className={`shell-aside ${navOpen ? 'open' : ''}`} aria-label="Menu principal">
-        <div className="shell-brand" role="button" tabIndex={0} onClick={() => navigate('/app')} onKeyDown={(e) => e.key === 'Enter' && navigate('/app')}>
-          <span className="leaf" aria-hidden />
-          <strong>NutriPro</strong>
+        <div
+          className="shell-brand"
+          role="button"
+          tabIndex={0}
+          onClick={() => navigate('/app')}
+          onKeyDown={(e) => e.key === 'Enter' && navigate('/app')}
+        >
+          <BrandLogo size={32} />
         </div>
         <nav className="shell-nav" aria-label="Navegação do consultório">
           <NavLink to="/app" end onClick={() => setNavOpen(false)}>

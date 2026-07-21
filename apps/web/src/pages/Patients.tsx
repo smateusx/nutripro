@@ -350,7 +350,7 @@ export function PatientDetailPage() {
   async function onDelete() {
     if (!patient) return;
     const ok = window.confirm(
-      `Excluir ${patient.name}? Esta ação não pode ser desfeita neste MVP.`,
+      `Excluir ${patient.name}? Esta ação não pode ser desfeita.`,
     );
     if (!ok) return;
     try {
@@ -475,7 +475,7 @@ export function PatientDetailPage() {
         <div>
           <h1>{patient.name}</h1>
           <p>
-            {patient.email || 'Sem e-mail'} · {patient.phone || 'Sem telefone'}
+            {patient.email || 'Sem email'} · {patient.phone || 'Sem telefone'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -498,7 +498,7 @@ export function PatientDetailPage() {
       )}
       {inviteCode && (
         <div className="alert success" style={{ marginBottom: '1rem' }} role="status">
-          Código de convite: <strong>{inviteCode}</strong> — envie ao paciente para entrar no app.
+          Código de convite: <strong>{inviteCode}</strong>. Envie ao paciente para entrar no app.
           <button
             type="button"
             className="btn btn-ghost"
@@ -520,7 +520,7 @@ export function PatientDetailPage() {
           </button>
           {!patient.phone && (
             <span className="field-hint" style={{ display: 'block', marginTop: '0.5rem' }}>
-              Sem telefone na ficha: o WhatsApp abre sem número — escolha o contato manualmente.
+              Sem telefone na ficha: o WhatsApp abre sem número. Escolha o contato manualmente.
             </span>
           )}
         </div>

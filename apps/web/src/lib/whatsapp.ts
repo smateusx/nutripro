@@ -31,7 +31,7 @@ export function inviteWhatsAppMessage(patientName: string, code: string, nutriNa
 
 function mealBlock(meal: Meal): string {
   const lines = meal.items.map(
-    (i) => `  • ${i.foodName} — ${i.quantityGrams}g`,
+    (i) => `  • ${i.foodName}: ${i.quantityGrams}g`,
   );
   const header = meal.time ? `${meal.name} (${meal.time})` : meal.name;
   return `${header}\n${lines.length ? lines.join('\n') : '  (sem itens)'}`;

@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
+import { BrandLogo } from '../components/BrandLogo';
 import './Landing.css';
 
 export function LandingPage() {
   return (
     <div className="landing">
       <header className="landing-nav">
-        <Link to="/" className="brand">
-          <span className="leaf" aria-hidden />
-          NutriPro
+        <Link to="/" aria-label="NutriPro início">
+          <BrandLogo size={36} />
         </Link>
         <div className="nav-actions">
           <Link to="/login" className="btn btn-secondary">
@@ -20,12 +20,13 @@ export function LandingPage() {
       </header>
 
       <section className="hero">
+        <div className="hero-bg" aria-hidden />
         <div className="hero-copy">
-          <p className="eyebrow">Feito para nutricionistas modernos</p>
-          <h1>NutriPro</h1>
+          <BrandLogo size={48} />
+          <h1>Consultório de nutrição completo, sem complicação</h1>
           <p className="lead">
-            Pacientes, anamnese e prescrição alimentar em um fluxo limpo — no desktop e no celular
-            do paciente.
+            Pacientes, anamnese, dieta e app do paciente em um só fluxo. Feito para o dia a dia do
+            nutricionista.
           </p>
           <div className="hero-cta">
             <Link to="/cadastro" className="btn btn-primary">
@@ -36,49 +37,33 @@ export function LandingPage() {
             </a>
           </div>
         </div>
-        <div className="hero-visual" aria-hidden>
-          <div className="hero-panel">
-            <span className="hero-panel-label">Plano ativo</span>
-            <strong>1.840 kcal</strong>
-            <div className="hero-bars">
-              <i style={{ width: '28%' }} />
-              <i style={{ width: '42%' }} />
-              <i style={{ width: '30%' }} />
-            </div>
-            <ul>
-              <li>Café · Aveia + banana</li>
-              <li>Almoço · Frango + arroz</li>
-              <li>Jantar · Salmão + brócolis</li>
-            </ul>
-          </div>
-        </div>
       </section>
 
       <section id="recursos" className="features">
-        <h2>O núcleo clínico, sem ruído</h2>
+        <h2>Tudo que o consultório precisa</h2>
         <p className="section-lead">
-          Uma versão mais clara e rápida do software de consultório — foque no paciente, não no
-          sistema.
+          Fluxo clínico claro: cadastre, avalie, prescreva e acompanhe. Menos cliques, mais foco no
+          paciente.
         </p>
         <div className="feature-grid">
           <article>
-            <h3>Prescrição inteligente</h3>
-            <p>Monte refeições com macros ao vivo e base de alimentos pronta para usar.</p>
+            <h3>Prescrição com macros</h3>
+            <p>Monte refeições com cálculo ao vivo, modelos reutilizáveis e base de alimentos.</p>
           </article>
           <article>
-            <h3>Anamnese objetiva</h3>
-            <p>Template completo, editável, para não perder nenhum detalhe da consulta.</p>
+            <h3>Anamnese e evolução</h3>
+            <p>Histórico, medidas, IMC e diário alimentar do paciente no mesmo lugar.</p>
           </article>
           <article>
             <h3>App do paciente</h3>
-            <p>Dieta na palma da mão e diário alimentar vinculado ao seu painel.</p>
+            <p>Dieta no celular, registro de refeições com foto e peso, tudo no seu painel.</p>
           </article>
         </div>
       </section>
 
       <footer className="landing-footer">
-        <strong>NutriPro</strong>
-        <span>SaaS para nutricionistas · MVP 2026</span>
+        <BrandLogo size={28} />
+        <span>Software para nutricionistas</span>
       </footer>
     </div>
   );
