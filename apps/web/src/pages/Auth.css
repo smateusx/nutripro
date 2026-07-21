@@ -33,9 +33,77 @@
   font-weight: 400;
 }
 
-.auth-card .btn-primary {
+.auth-card .btn-primary,
+.auth-card .btn-secondary,
+.auth-card .btn-google {
   width: 100%;
-  margin-top: 0.35rem;
+}
+
+.auth-card .btn-primary {
+  margin-top: 0.15rem;
+}
+
+.btn-google {
+  background: #fff;
+  color: var(--np-ink);
+  border: 1.5px solid var(--np-line);
+  font-weight: 600;
+}
+
+.btn-google:hover {
+  background: var(--np-green-50);
+  border-color: rgba(27, 107, 74, 0.28);
+}
+
+.auth-divider {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--np-muted);
+  font-size: 0.85rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  height: 1px;
+  background: var(--np-line);
+}
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap input {
+  width: 100%;
+  padding-right: 5.2rem;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--np-green-700);
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 0.45rem 0.55rem;
+  min-height: 36px;
+}
+
+.auth-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -0.25rem;
+}
+
+.auth-link {
+  color: var(--np-green-700);
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
 .auth-switch {
