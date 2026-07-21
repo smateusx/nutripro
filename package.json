@@ -13,6 +13,7 @@
     "dev:mobile": "npm run start -w @nutripro/mobile",
     "build:web": "npm run build -w @nutripro/web",
     "build:shared": "npm run build -w @nutripro/shared",
+    "deploy:web": "npm run build:web && node -e \"const fs=require('fs');const path=require('path');const src='apps/web/dist';const dest='firebase/hosting';fs.rmSync(dest,{recursive:true,force:true});fs.mkdirSync(dest,{recursive:true});fs.cpSync(src,dest,{recursive:true});\" && npm --prefix firebase exec -- firebase deploy --only hosting",
     "typecheck": "npm run typecheck -w @nutripro/shared && npm run build -w @nutripro/web --if-present"
   },
   "engines": {

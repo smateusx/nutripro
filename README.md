@@ -77,17 +77,23 @@ Fluxo rápido:
 4. Paciente vê a dieta, registra diário/foto e peso
 5. Nutri acompanha na ficha (medidas, diário, agenda, financeiro)
 
+## Site público
+
+Painel no ar (Firebase Hosting):
+
+**https://nutripro-5729f.web.app**
+
+Para republicar após mudanças:
+
+```bash
+npm run deploy:web
+```
+
 ## Roadmap
 
 - IA de anamnese/exames
 - Assinatura (Stripe)
 - Multi-usuário (secretária)
-- Hosting público do painel
-
-## Compartilhar
-
-- **WhatsApp** (gratuito via `wa.me`): convite do app na ficha e resumo da dieta na prescrição
-- **Imprimir** dieta: botão Imprimir na tela de prescrição (abre o preview)
 
 ## Licença
 
