@@ -89,6 +89,11 @@ Para republicar após mudanças:
 npm run deploy:web
 ```
 
+## Compartilhar
+
+- **WhatsApp** (`wa.me`): convite, dieta e lembrete de consulta
+- **Imprimir** dieta na tela de prescrição
+
 ## Roadmap
 
 - IA de anamnese/exames
