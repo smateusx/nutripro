@@ -15,12 +15,15 @@ import {
   createCustomFood,
   getPatient,
   getPrescription,
+  listDietTemplates,
   listFoods,
+  saveDietTemplate,
   savePrescription,
 } from '../lib/api';
 import { friendlyFirebaseError } from '../lib/errors';
 import { useToast } from '../components/Toast';
 import { dietWhatsAppMessage, openWhatsApp } from '../lib/whatsapp';
+import type { DietTemplate } from '@nutripro/shared';
 import './Prescription.css';
 
 function emptyMeals(): Meal[] {
@@ -50,6 +53,7 @@ export function PrescriptionEditorPage() {
   const [preview, setPreview] = useState(false);
   const [showCustomFood, setShowCustomFood] = useState(false);
   const [savingFood, setSavingFood] = useState(false);
+  const [templates, setTemplates] = useState<DietTemplate[]>([]);
 
   const totals = useMemo(() => prescriptionTotals(meals), [meals]);
 
@@ -67,6 +71,9 @@ export function PrescriptionEditorPage() {
   useEffect(() => {
     if (!user) return;
     reloadFoods().catch((err) => setError(friendlyFirebaseError(err)));
+    listDietTemplates(user.uid)
+      .then(setTemplates)
+      .catch(() => setTemplates([]));
   }, [user]);
 
   useEffect(() => {
@@ -206,6 +213,38 @@ export function PrescriptionEditorPage() {
     }
   }
 
+  async function onSaveAsTemplate() {
+    if (!user) return;
+    if (meals.every((m) => m.items.length === 0)) {
+      setError('Monte ao menos um item antes de salvar o modelo.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await saveDietTemplate({
+        nutritionistId: user.uid,
+        title: title.trim() || 'Modelo de dieta',
+        notes,
+        meals,
+        totals,
+      });
+      setTemplates(await listDietTemplates(user.uid));
+      push('Modelo salvo. Você pode reutilizar na ficha do paciente.', 'success');
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyTemplateLocal(tpl: DietTemplate) {
+    setTitle(tpl.title);
+    setNotes(tpl.notes || '');
+    setMeals(tpl.meals?.length ? tpl.meals : emptyMeals());
+    push(`Modelo “${tpl.title}” carregado. Salve para gravar neste paciente.`, 'info');
+  }
+
   return (
     <div className="rx-page">
       <nav className="breadcrumbs" aria-label="Você está em">
@@ -242,6 +281,9 @@ export function PrescriptionEditorPage() {
           <button type="button" className="btn btn-secondary" onClick={shareDietWhatsApp}>
             WhatsApp dieta
           </button>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void onSaveAsTemplate()}>
+            Salvar modelo
+          </button>
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => save(false)}>
             Salvar rascunho
           </button>
@@ -252,6 +294,32 @@ export function PrescriptionEditorPage() {
       </div>
 
       {error && <div className="alert error">{error}</div>}
+
+      {!preview && templates.length > 0 && (
+        <div className="card-panel no-print" style={{ marginBottom: '1rem' }}>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="loadTemplate">Carregar modelo nesta edição</label>
+            <select
+              id="loadTemplate"
+              defaultValue=""
+              onChange={(e) => {
+                const tpl = templates.find((t) => t.id === e.target.value);
+                e.target.value = '';
+                if (tpl) applyTemplateLocal(tpl);
+              }}
+            >
+              <option value="" disabled>
+                Escolher…
+              </option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} · {t.totals?.kcal ?? 0} kcal
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
 
       <div className="macros" style={{ marginBottom: '1rem' }}>
         <div className="macro-pill">

@@ -167,6 +167,17 @@ export interface BodyMeasurement {
   createdAt: string;
 }
 
+export interface DietTemplate {
+  id: string;
+  nutritionistId: string;
+  title: string;
+  notes?: string;
+  meals: Meal[];
+  totals: Nutrients;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const MEAL_TEMPLATES: Array<{ id: string; name: string; time: string }> = [
   { id: 'cafe', name: 'Café da manhã', time: '08:00' },
   { id: 'lanche-manha', name: 'Lanche da manhã', time: '10:30' },

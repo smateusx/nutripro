@@ -1,16 +1,26 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { Anamnesis, BodyMeasurement, MealLog, Patient, Prescription } from '@nutripro/shared';
+import type {
+  Anamnesis,
+  BodyMeasurement,
+  DietTemplate,
+  MealLog,
+  Patient,
+  Prescription,
+} from '@nutripro/shared';
 import { bmiClassification, calcBmi } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
 import {
   createInvite,
   createMeasurement,
   createPatient,
+  createPrescriptionFromTemplate,
   deleteMeasurement,
   deletePatient,
+  duplicatePrescription,
   getAnamnesisByPatient,
   getPatient,
+  listDietTemplates,
   listMealLogsForPatient,
   listMeasurements,
   listPatients,
@@ -247,10 +257,12 @@ export function PatientDetailPage() {
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [mealLogs, setMealLogs] = useState<MealLog[]>([]);
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
+  const [templates, setTemplates] = useState<DietTemplate[]>([]);
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [savingMeasure, setSavingMeasure] = useState(false);
+  const [rxBusy, setRxBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   async function reload() {
@@ -258,16 +270,18 @@ export function PatientDetailPage() {
     const p = await getPatient(id);
     setPatient(p);
     if (!p) return;
-    const [a, rx, logs, measures] = await Promise.all([
+    const [a, rx, logs, measures, tpls] = await Promise.all([
       getAnamnesisByPatient(id, user.uid),
       listPrescriptions(id, user.uid),
       listMealLogsForPatient(id, user.uid),
       listMeasurements(id, user.uid),
+      listDietTemplates(user.uid).catch(() => [] as DietTemplate[]),
     ]);
     setAnamnesis(a);
     setPrescriptions(rx);
     setMealLogs(logs);
     setMeasurements(measures);
+    setTemplates(tpls);
   }
 
   useEffect(() => {
@@ -393,6 +407,36 @@ export function PatientDetailPage() {
       await reload();
     } catch (err) {
       setError(friendlyFirebaseError(err));
+    }
+  }
+
+  async function onDuplicateRx(rxId: string) {
+    if (!user || !patient) return;
+    setRxBusy(true);
+    setError('');
+    try {
+      const newId = await duplicatePrescription(rxId, user.uid, patient.id);
+      push('Cópia criada como rascunho.', 'success');
+      navigate(`/app/pacientes/${patient.id}/prescricao/${newId}`);
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    } finally {
+      setRxBusy(false);
+    }
+  }
+
+  async function onApplyTemplate(templateId: string) {
+    if (!user || !patient) return;
+    setRxBusy(true);
+    setError('');
+    try {
+      const newId = await createPrescriptionFromTemplate(templateId, patient.id, user.uid);
+      push('Modelo aplicado como rascunho.', 'success');
+      navigate(`/app/pacientes/${patient.id}/prescricao/${newId}`);
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    } finally {
+      setRxBusy(false);
     }
   }
 
@@ -587,6 +631,30 @@ export function PatientDetailPage() {
 
         <section className="card-panel">
           <h2 style={{ fontSize: '1.2rem', marginBottom: '0.75rem' }}>Prescrições</h2>
+          {templates.length > 0 && (
+            <div className="field" style={{ marginBottom: '0.85rem' }}>
+              <label htmlFor="applyTemplate">Usar modelo salvo</label>
+              <select
+                id="applyTemplate"
+                defaultValue=""
+                disabled={rxBusy}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  e.target.value = '';
+                  if (value) void onApplyTemplate(value);
+                }}
+              >
+                <option value="" disabled>
+                  Escolher modelo…
+                </option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title} · {t.totals?.kcal ?? 0} kcal
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {prescriptions.length === 0 ? (
             <EmptyState
               title="Nenhuma dieta ainda"
@@ -616,7 +684,17 @@ export function PatientDetailPage() {
                       </td>
                       <td>{rx.totals?.kcal ?? 0}</td>
                       <td>
-                        <Link to={`/app/pacientes/${patient.id}/prescricao/${rx.id}`}>Editar</Link>
+                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <Link to={`/app/pacientes/${patient.id}/prescricao/${rx.id}`}>Editar</Link>
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            disabled={rxBusy}
+                            onClick={() => onDuplicateRx(rx.id)}
+                          >
+                            Duplicar
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

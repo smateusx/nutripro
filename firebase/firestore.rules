@@ -134,5 +134,11 @@ service cloud.firestore {
       );
       allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
     }
+
+    match /dietTemplates/{templateId} {
+      allow read: if isNutritionist() && resource.data.nutritionistId == uid();
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
   }
 }

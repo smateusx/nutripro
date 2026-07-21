@@ -18,6 +18,7 @@ import type {
   Appointment,
   AppointmentStatus,
   BodyMeasurement,
+  DietTemplate,
   Invite,
   MealLog,
   Patient,
@@ -206,6 +207,80 @@ export async function activatePrescription(
   await updateDoc(doc(db, 'patients', patientId), {
     activePrescriptionId: prescriptionId,
     updatedAt: nowIso(),
+  });
+}
+
+export async function duplicatePrescription(
+  sourceId: string,
+  nutritionistId: string,
+  patientId?: string,
+): Promise<string> {
+  const source = await getPrescription(sourceId);
+  if (!source) throw new Error('Prescrição não encontrada.');
+  if (source.nutritionistId !== nutritionistId) {
+    throw new Error('Sem permissão para duplicar esta prescrição.');
+  }
+  const targetPatientId = patientId || source.patientId;
+  return savePrescription({
+    patientId: targetPatientId,
+    nutritionistId,
+    patientUserId: null,
+    title: `${source.title} (cópia)`,
+    status: 'draft',
+    meals: source.meals || [],
+    notes: source.notes || '',
+    totals: source.totals,
+  });
+}
+
+export async function listDietTemplates(nutritionistId: string): Promise<DietTemplate[]> {
+  const q = query(collection(db, 'dietTemplates'), where('nutritionistId', '==', nutritionistId));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as DietTemplate)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+
+export async function saveDietTemplate(
+  data: Omit<DietTemplate, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+): Promise<string> {
+  const now = nowIso();
+  const { id, ...rest } = data;
+  if (id) {
+    await updateDoc(doc(db, 'dietTemplates', id), asData(clean({ ...rest, updatedAt: now })));
+    return id;
+  }
+  const ref = await addDoc(
+    collection(db, 'dietTemplates'),
+    asData(clean({ ...rest, createdAt: now, updatedAt: now })),
+  );
+  return ref.id;
+}
+
+export async function deleteDietTemplate(id: string) {
+  await deleteDoc(doc(db, 'dietTemplates', id));
+}
+
+export async function createPrescriptionFromTemplate(
+  templateId: string,
+  patientId: string,
+  nutritionistId: string,
+): Promise<string> {
+  const snap = await getDoc(doc(db, 'dietTemplates', templateId));
+  if (!snap.exists()) throw new Error('Modelo não encontrado.');
+  const tpl = snap.data() as DietTemplate;
+  if (tpl.nutritionistId !== nutritionistId) {
+    throw new Error('Sem permissão para usar este modelo.');
+  }
+  return savePrescription({
+    patientId,
+    nutritionistId,
+    patientUserId: null,
+    title: tpl.title,
+    status: 'draft',
+    meals: tpl.meals || [],
+    notes: tpl.notes || '',
+    totals: tpl.totals,
   });
 }
 
