@@ -121,3 +121,53 @@
     max-height: none;
   }
 }
+
+.print-only {
+  display: none;
+}
+
+.print-macros {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+@media print {
+  .print-only {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 1rem;
+  }
+
+  .no-print,
+  .shell-aside,
+  .shell-topbar,
+  .shell-bottom-nav,
+  .breadcrumbs,
+  .rx-layout,
+  .macros,
+  .alert {
+    display: none !important;
+  }
+
+  .shell-main,
+  .shell-body,
+  .shell {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet,
+  .patient-preview {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+
+  .preview-meal {
+    break-inside: avoid;
+  }
+}

@@ -79,11 +79,15 @@ Fluxo rápido:
 
 ## Roadmap
 
-- WhatsApp Connect
 - IA de anamnese/exames
 - Assinatura (Stripe)
 - Multi-usuário (secretária)
 - Hosting público do painel
+
+## Compartilhar
+
+- **WhatsApp** (gratuito via `wa.me`): convite do app na ficha e resumo da dieta na prescrição
+- **Imprimir** dieta: botão Imprimir na tela de prescrição (abre o preview)
 
 ## Licença
 

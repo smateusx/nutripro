@@ -6,12 +6,20 @@ import {
   prescriptionTotals,
   type FoodItem,
   type Meal,
+  type Patient,
   type PrescriptionItem,
 } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
-import { activatePrescription, getPrescription, listFoods, savePrescription } from '../lib/api';
+import {
+  activatePrescription,
+  getPatient,
+  getPrescription,
+  listFoods,
+  savePrescription,
+} from '../lib/api';
 import { friendlyFirebaseError } from '../lib/errors';
 import { useToast } from '../components/Toast';
+import { dietWhatsAppMessage, openWhatsApp } from '../lib/whatsapp';
 import './Prescription.css';
 
 function emptyMeals(): Meal[] {
@@ -25,9 +33,10 @@ function emptyMeals(): Meal[] {
 
 export function PrescriptionEditorPage() {
   const { id: patientId = '', prescriptionId } = useParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
+  const [patient, setPatient] = useState<Patient | null>(null);
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [title, setTitle] = useState('Plano alimentar');
   const [notes, setNotes] = useState('');
@@ -55,6 +64,11 @@ export function PrescriptionEditorPage() {
   }, [user]);
 
   useEffect(() => {
+    if (!patientId) return;
+    getPatient(patientId).then(setPatient).catch(() => setPatient(null));
+  }, [patientId]);
+
+  useEffect(() => {
     if (!prescriptionId) return;
     getPrescription(prescriptionId).then((rx) => {
       if (!rx) return;
@@ -64,6 +78,18 @@ export function PrescriptionEditorPage() {
       setSavedId(rx.id);
     });
   }, [prescriptionId]);
+
+  function shareDietWhatsApp() {
+    const name = patient?.name || 'paciente';
+    openWhatsApp(
+      patient?.phone,
+      dietWhatsAppMessage(
+        name,
+        { title, meals, totals, notes },
+        profile?.name,
+      ),
+    );
+  }
 
   function addFood(food: FoodItem) {
     const grams = food.servingGrams || 100;
@@ -160,9 +186,22 @@ export function PrescriptionEditorPage() {
             paciente até ativar.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }} className="no-print">
           <button type="button" className="btn btn-secondary" onClick={() => setPreview((v) => !v)}>
             {preview ? 'Editar' : 'Preview paciente'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setPreview(true);
+              window.setTimeout(() => window.print(), 150);
+            }}
+          >
+            Imprimir
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={shareDietWhatsApp}>
+            WhatsApp dieta
           </button>
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => save(false)}>
             Salvar rascunho
@@ -195,7 +234,12 @@ export function PrescriptionEditorPage() {
       </div>
 
       {preview ? (
-        <section className="card-panel patient-preview">
+        <section className="card-panel patient-preview print-sheet">
+          <header className="print-only print-brand">
+            <strong>NutriPro</strong>
+            {profile?.name ? <span>{profile.name}{profile.crn ? ` · CRN ${profile.crn}` : ''}</span> : null}
+            {patient ? <span>Paciente: {patient.name}</span> : null}
+          </header>
           <h2>{title}</h2>
           {notes && <p className="preview-notes">{notes}</p>}
           {meals.map((meal) => (
@@ -217,6 +261,9 @@ export function PrescriptionEditorPage() {
               )}
             </div>
           ))}
+          <p className="print-macros">
+            Totais: {totals.kcal} kcal · P {totals.protein}g · C {totals.carbs}g · G {totals.fat}g
+          </p>
         </section>
       ) : (
         <div className="rx-layout">

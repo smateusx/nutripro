@@ -20,6 +20,7 @@ import {
 import { friendlyFirebaseError } from '../lib/errors';
 import { useToast } from '../components/Toast';
 import { EmptyState } from '../components/EmptyState';
+import { inviteWhatsAppMessage, openWhatsApp } from '../lib/whatsapp';
 
 export function PatientsPage() {
   const { user } = useAuth();
@@ -238,7 +239,7 @@ export function PatientFormPage() {
 
 export function PatientDetailPage() {
   const { id = '' } = useParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -322,6 +323,14 @@ export function PatientDetailPage() {
     } catch (err) {
       setError(friendlyFirebaseError(err));
     }
+  }
+
+  function shareInviteWhatsApp(code: string) {
+    if (!patient) return;
+    openWhatsApp(
+      patient.phone,
+      inviteWhatsAppMessage(patient.name, code, profile?.name),
+    );
   }
 
   async function onDelete() {
@@ -457,6 +466,19 @@ export function PatientDetailPage() {
           >
             Copiar
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ marginLeft: '0.5rem' }}
+            onClick={() => shareInviteWhatsApp(inviteCode)}
+          >
+            WhatsApp
+          </button>
+          {!patient.phone && (
+            <span className="field-hint" style={{ display: 'block', marginTop: '0.5rem' }}>
+              Sem telefone na ficha: o WhatsApp abre sem número — escolha o contato manualmente.
+            </span>
+          )}
         </div>
       )}
 

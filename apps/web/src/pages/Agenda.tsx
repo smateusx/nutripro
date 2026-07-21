@@ -12,6 +12,7 @@ import {
 import { friendlyFirebaseError } from '../lib/errors';
 import { useToast } from '../components/Toast';
 import { EmptyState } from '../components/EmptyState';
+import { openWhatsApp } from '../lib/whatsapp';
 
 function toLocalInputValue(iso: string) {
   const d = new Date(iso);
@@ -130,6 +131,14 @@ export function AgendaPage() {
     }
   }
 
+  function remindWhatsApp(a: Appointment) {
+    const patient = patients.find((p) => p.id === a.patientId);
+    openWhatsApp(
+      patient?.phone,
+      `Olá, ${a.patientName}!\n\nLembrete da sua consulta *${a.title}* em ${formatWhen(a.startsAt)}.\n\nAté lá!`,
+    );
+  }
+
   return (
     <div>
       <div className="page-header">
@@ -230,6 +239,9 @@ export function AgendaPage() {
                     <Link className="btn btn-ghost" to={`/app/pacientes/${a.patientId}`}>
                       Ficha
                     </Link>
+                    <button type="button" className="btn btn-secondary" onClick={() => remindWhatsApp(a)}>
+                      WhatsApp
+                    </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setStatus(a.id, 'done')}>
                       Concluir
                     </button>
