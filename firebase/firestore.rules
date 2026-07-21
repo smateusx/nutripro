@@ -120,5 +120,19 @@ service cloud.firestore {
       allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
       allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
     }
+
+    match /measurements/{measurementId} {
+      allow read: if signedIn() && (
+        resource.data.nutritionistId == uid() ||
+        resource.data.patientUserId == uid()
+      );
+      allow create: if signedIn() && (
+        (isNutritionist() && request.resource.data.nutritionistId == uid()) ||
+        (isPatient()
+          && request.resource.data.patientUserId == uid()
+          && request.resource.data.recordedBy == 'patient')
+      );
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
   }
 }

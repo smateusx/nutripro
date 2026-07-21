@@ -1,14 +1,18 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { Anamnesis, MealLog, Patient, Prescription } from '@nutripro/shared';
+import type { Anamnesis, BodyMeasurement, MealLog, Patient, Prescription } from '@nutripro/shared';
+import { bmiClassification, calcBmi } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
 import {
   createInvite,
+  createMeasurement,
   createPatient,
+  deleteMeasurement,
   deletePatient,
   getAnamnesisByPatient,
   getPatient,
   listMealLogsForPatient,
+  listMeasurements,
   listPatients,
   listPrescriptions,
   saveAnamnesis,
@@ -241,9 +245,11 @@ export function PatientDetailPage() {
   const [anamnesis, setAnamnesis] = useState<Anamnesis | null>(null);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [mealLogs, setMealLogs] = useState<MealLog[]>([]);
+  const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [savingMeasure, setSavingMeasure] = useState(false);
   const [loading, setLoading] = useState(true);
 
   async function reload() {
@@ -251,14 +257,16 @@ export function PatientDetailPage() {
     const p = await getPatient(id);
     setPatient(p);
     if (!p) return;
-    const [a, rx, logs] = await Promise.all([
+    const [a, rx, logs, measures] = await Promise.all([
       getAnamnesisByPatient(id, user.uid),
       listPrescriptions(id, user.uid),
       listMealLogsForPatient(id, user.uid),
+      listMeasurements(id, user.uid),
     ]);
     setAnamnesis(a);
     setPrescriptions(rx);
     setMealLogs(logs);
+    setMeasurements(measures);
   }
 
   useEffect(() => {
@@ -331,6 +339,57 @@ export function PatientDetailPage() {
     }
   }
 
+  async function onSaveMeasurement(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!user || !patient) return;
+    setSavingMeasure(true);
+    setError('');
+    const fd = new FormData(e.currentTarget);
+    const weightKg = Number(fd.get('weightKg') || 0) || null;
+    const heightCm = Number(fd.get('heightCm') || 0) || null;
+    if (!weightKg && !heightCm && !Number(fd.get('waistCm')) && !Number(fd.get('hipCm'))) {
+      setError('Informe ao menos peso, altura ou circunferência.');
+      setSavingMeasure(false);
+      return;
+    }
+    try {
+      await createMeasurement({
+        patientId: patient.id,
+        nutritionistId: user.uid,
+        patientUserId: patient.patientUserId ?? null,
+        date: String(fd.get('date') || new Date().toISOString().slice(0, 10)),
+        weightKg,
+        heightCm,
+        waistCm: Number(fd.get('waistCm') || 0) || null,
+        hipCm: Number(fd.get('hipCm') || 0) || null,
+        bodyFatPct: Number(fd.get('bodyFatPct') || 0) || null,
+        notes: String(fd.get('measureNotes') || ''),
+        recordedBy: 'nutritionist',
+      });
+      e.currentTarget.reset();
+      push('Medidas registradas.', 'success');
+      await reload();
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    } finally {
+      setSavingMeasure(false);
+    }
+  }
+
+  async function onDeleteMeasurement(measureId: string) {
+    if (!window.confirm('Excluir este registro de medidas?')) return;
+    try {
+      await deleteMeasurement(measureId);
+      push('Registro excluído.', 'info');
+      await reload();
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    }
+  }
+
+  const latest = measurements[0];
+  const latestBmi = calcBmi(latest?.weightKg, latest?.heightCm);
+
   if (loading) {
     return (
       <p style={{ color: 'var(--np-muted)' }} aria-live="polite">
@@ -398,6 +457,27 @@ export function PatientDetailPage() {
           >
             Copiar
           </button>
+        </div>
+      )}
+
+      {latest && (
+        <div className="macros" style={{ marginBottom: '1.25rem' }} aria-label="Últimas medidas">
+          <div className="macro-pill">
+            <strong>{latest.weightKg != null ? `${latest.weightKg} kg` : '—'}</strong>
+            <span>Peso</span>
+          </div>
+          <div className="macro-pill">
+            <strong>{latest.heightCm != null ? `${latest.heightCm} cm` : '—'}</strong>
+            <span>Altura</span>
+          </div>
+          <div className="macro-pill">
+            <strong>{latestBmi != null ? latestBmi : '—'}</strong>
+            <span>IMC · {bmiClassification(latestBmi)}</span>
+          </div>
+          <div className="macro-pill">
+            <strong>{latest.date}</strong>
+            <span>Última aferição</span>
+          </div>
         </div>
       )}
 
@@ -524,6 +604,99 @@ export function PatientDetailPage() {
           )}
         </section>
       </div>
+
+      <section className="card-panel" style={{ marginTop: '1rem' }}>
+        <h2 style={{ fontSize: '1.2rem', marginBottom: '0.75rem' }}>Evolução antropométrica</h2>
+        <form className="form-grid" onSubmit={onSaveMeasurement} style={{ marginBottom: '1rem' }}>
+          <div className="form-grid two">
+            <div className="field">
+              <label htmlFor="date">Data</label>
+              <input
+                id="date"
+                name="date"
+                type="date"
+                required
+                defaultValue={new Date().toISOString().slice(0, 10)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="weightKg">Peso (kg)</label>
+              <input id="weightKg" name="weightKg" type="number" min={0} step="0.1" />
+            </div>
+            <div className="field">
+              <label htmlFor="heightCm">Altura (cm)</label>
+              <input id="heightCm" name="heightCm" type="number" min={0} step="0.1" />
+            </div>
+            <div className="field">
+              <label htmlFor="waistCm">Cintura (cm)</label>
+              <input id="waistCm" name="waistCm" type="number" min={0} step="0.1" />
+            </div>
+            <div className="field">
+              <label htmlFor="hipCm">Quadril (cm)</label>
+              <input id="hipCm" name="hipCm" type="number" min={0} step="0.1" />
+            </div>
+            <div className="field">
+              <label htmlFor="bodyFatPct">% gordura</label>
+              <input id="bodyFatPct" name="bodyFatPct" type="number" min={0} max={100} step="0.1" />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="measureNotes">Observações</label>
+            <input id="measureNotes" name="measureNotes" />
+          </div>
+          <button className="btn btn-primary" type="submit" disabled={savingMeasure}>
+            {savingMeasure ? 'Salvando…' : 'Registrar medidas'}
+          </button>
+        </form>
+
+        {measurements.length === 0 ? (
+          <p style={{ color: 'var(--np-muted)', margin: 0 }}>Nenhum registro ainda.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Peso</th>
+                  <th>Altura</th>
+                  <th>IMC</th>
+                  <th>Cintura</th>
+                  <th>Por</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {measurements.map((m) => {
+                  const bmi = calcBmi(m.weightKg, m.heightCm);
+                  return (
+                    <tr key={m.id}>
+                      <td>{m.date}</td>
+                      <td>{m.weightKg != null ? `${m.weightKg} kg` : '—'}</td>
+                      <td>{m.heightCm != null ? `${m.heightCm} cm` : '—'}</td>
+                      <td>
+                        {bmi != null ? (
+                          <>
+                            {bmi} <span style={{ color: 'var(--np-muted)' }}>({bmiClassification(bmi)})</span>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>{m.waistCm != null ? `${m.waistCm} cm` : '—'}</td>
+                      <td>{m.recordedBy === 'patient' ? 'App' : 'Consultório'}</td>
+                      <td>
+                        <button type="button" className="btn btn-ghost" onClick={() => onDeleteMeasurement(m.id)}>
+                          Excluir
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="card-panel" style={{ marginTop: '1rem' }}>
         <h2 style={{ fontSize: '1.2rem', marginBottom: '0.75rem' }}>Diário do app</h2>

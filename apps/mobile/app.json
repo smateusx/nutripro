@@ -34,7 +34,8 @@
         {
           "photosPermission": "O NutriPro usa fotos para anexar refeições no diário alimentar."
         }
-      ]
+      ],
+      "expo-image-manipulator"
     ]
   }
 }

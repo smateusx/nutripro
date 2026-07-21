@@ -12,17 +12,47 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import type { MealLog } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
-import { createMealLog, listMealLogs, uploadMealPhoto } from '../lib/api';
+import { createMealLog, listMealLogs } from '../lib/api';
 import { colors } from '../theme';
+
+/** Comprime e gera data URL — grava no Firestore (sem Firebase Storage). */
+async function compressToDataUrl(uri: string): Promise<string> {
+  let quality = 0.55;
+  let width = 720;
+  let dataUrl = '';
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const result = await ImageManipulator.manipulateAsync(
+      uri,
+      [{ resize: { width } }],
+      {
+        compress: quality,
+        format: ImageManipulator.SaveFormat.JPEG,
+        base64: true,
+      },
+    );
+    if (!result.base64) {
+      throw new Error('Não foi possível processar a foto.');
+    }
+    dataUrl = `data:image/jpeg;base64,${result.base64}`;
+    if (dataUrl.length <= 650_000) return dataUrl;
+    quality -= 0.12;
+    width = Math.round(width * 0.75);
+  }
+
+  throw new Error('Foto muito grande mesmo comprimida. Tente outra imagem.');
+}
 
 export function DiaryScreen() {
   const { user, patient } = useAuth();
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [notes, setNotes] = useState('');
   const [mealName, setMealName] = useState('Refeição');
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -54,13 +84,29 @@ export function DiaryScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      quality: 0.7,
+      quality: 0.8,
       allowsEditing: true,
       aspect: [4, 3],
     });
-    if (!result.canceled && result.assets[0]?.uri) {
-      setPhotoUri(result.assets[0].uri);
+    if (result.canceled || !result.assets[0]?.uri) return;
+
+    setBusy(true);
+    try {
+      const dataUrl = await compressToDataUrl(result.assets[0].uri);
+      setPhotoPreview(result.assets[0].uri);
+      setPhotoDataUrl(dataUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao processar foto');
+      setPhotoPreview(null);
+      setPhotoDataUrl(null);
+    } finally {
+      setBusy(false);
     }
+  }
+
+  function clearPhoto() {
+    setPhotoPreview(null);
+    setPhotoDataUrl(null);
   }
 
   async function onSave() {
@@ -68,10 +114,6 @@ export function DiaryScreen() {
     setBusy(true);
     setError('');
     try {
-      let photoUrl: string | null = null;
-      if (photoUri) {
-        photoUrl = await uploadMealPhoto(user.uid, photoUri);
-      }
       await createMealLog({
         patientId: patient.id,
         nutritionistId: patient.nutritionistId,
@@ -79,10 +121,10 @@ export function DiaryScreen() {
         date: new Date().toISOString().slice(0, 10),
         mealName,
         notes: notes.trim(),
-        photoUrl,
+        photoUrl: photoDataUrl,
       });
       setNotes('');
-      setPhotoUri(null);
+      clearPhoto();
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao salvar');
@@ -124,15 +166,15 @@ export function DiaryScreen() {
         onChangeText={setNotes}
       />
 
-      {photoUri ? (
+      {photoPreview ? (
         <View style={styles.previewWrap}>
-          <Image source={{ uri: photoUri }} style={styles.preview} />
-          <Pressable onPress={() => setPhotoUri(null)}>
+          <Image source={{ uri: photoPreview }} style={styles.preview} />
+          <Pressable onPress={clearPhoto}>
             <Text style={styles.link}>Remover foto</Text>
           </Pressable>
         </View>
       ) : (
-        <Pressable style={styles.secondaryBtn} onPress={pickPhoto}>
+        <Pressable style={styles.secondaryBtn} onPress={pickPhoto} disabled={busy}>
           <Text style={styles.secondaryText}>Anexar foto</Text>
         </Pressable>
       )}

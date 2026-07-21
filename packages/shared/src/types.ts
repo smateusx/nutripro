@@ -149,6 +149,24 @@ export interface Payment {
   updatedAt: string;
 }
 
+export type MeasurementSource = 'nutritionist' | 'patient';
+
+export interface BodyMeasurement {
+  id: string;
+  patientId: string;
+  nutritionistId: string;
+  patientUserId?: string | null;
+  date: string;
+  weightKg?: number | null;
+  heightCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+  bodyFatPct?: number | null;
+  notes?: string;
+  recordedBy: MeasurementSource;
+  createdAt: string;
+}
+
 export const MEAL_TEMPLATES: Array<{ id: string; name: string; time: string }> = [
   { id: 'cafe', name: 'Café da manhã', time: '08:00' },
   { id: 'lanche-manha', name: 'Lanche da manhã', time: '10:30' },

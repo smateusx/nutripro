@@ -42,6 +42,23 @@ export function generateInviteCode(length = 6): string {
   return code;
 }
 
+/** IMC = peso (kg) / altura (m)² */
+export function calcBmi(weightKg?: number | null, heightCm?: number | null): number | null {
+  if (!weightKg || !heightCm || weightKg <= 0 || heightCm <= 0) return null;
+  const meters = heightCm / 100;
+  return round1(weightKg / (meters * meters));
+}
+
+export function bmiClassification(bmi: number | null): string {
+  if (bmi == null) return '—';
+  if (bmi < 18.5) return 'Baixo peso';
+  if (bmi < 25) return 'Eutrofia';
+  if (bmi < 30) return 'Sobrepeso';
+  if (bmi < 35) return 'Obesidade I';
+  if (bmi < 40) return 'Obesidade II';
+  return 'Obesidade III';
+}
+
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }

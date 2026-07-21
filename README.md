@@ -2,8 +2,6 @@
 
 SaaS para nutricionistas — monorepo com **React (web)**, **React Native / Expo (app do paciente)** e **Firebase**.
 
-MVP: pacientes, anamnese, prescrição alimentar e app do paciente.
-
 ## Estrutura
 
 ```
@@ -14,10 +12,17 @@ nutripro/
   firebase/         # Rules, indexes e Cloud Functions
 ```
 
+## O que já tem
+
+- Pacientes, anamnese, prescrição alimentar
+- App do paciente (dieta, diário com foto comprimida no Firestore, peso)
+- Agenda e financeiro
+- Evolução antropométrica (peso, IMC, circunferências)
+
 ## Pré-requisitos
 
 - Node.js 20+
-- Conta Firebase (Auth e-mail/senha, Firestore, Storage)
+- Conta Firebase (Auth e-mail/senha + Firestore)
 - Expo Go (para testar o app no celular)
 
 ## Setup
@@ -41,29 +46,16 @@ No Firebase Console:
 
 1. Ative **Authentication → Email/Password**
 2. Crie o **Firestore** (modo produção + rules do repo)
-3. Ative **Storage**
-4. Publique rules:
+3. Publique rules:
 
 ```bash
 cd firebase
 npx firebase login
 npx firebase use SEU_PROJECT_ID
-npx firebase deploy --only firestore:rules,firestore:indexes,storage
+npx firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-### GitHub
-
-```bash
-cd nutripro
-git init
-git add .
-git commit -m "feat: NutriPro MVP scaffold"
-# com GitHub CLI instalado:
-gh repo create nutripro --private --source=. --remote=origin --push
-# ou crie o repo no site e:
-git remote add origin https://github.com/SEU_USER/nutripro.git
-git push -u origin main
-```
+> Fotos do diário ficam comprimidas no próprio Firestore (sem Firebase Storage).
 
 ## Desenvolvimento
 
@@ -80,30 +72,18 @@ Web: http://localhost:5173
 Fluxo rápido:
 
 1. Cadastre-se como nutricionista na web
-2. Crie um paciente → salve anamnese → monte uma prescrição e **Ative o plano**
-3. Gere **Convite app** e use o código no app Expo (modo “Tenho um código”)
-4. Paciente vê a dieta e registra o diário alimentar
+2. Crie um paciente → anamnese → prescrição → **Ative o plano**
+3. Gere **Convite app** e use o código no Expo
+4. Paciente vê a dieta, registra diário/foto e peso
+5. Nutri acompanha na ficha (medidas, diário, agenda, financeiro)
 
-## Cloud Functions (opcional)
+## Roadmap
 
-```bash
-cd firebase/functions
-npm install
-npm run build
-cd ..
-npx firebase deploy --only functions
-```
-
-Funções: `createPatientInvite`, `acceptPatientInvite`, `seedFoods`.
-
-## Roadmap (fora do MVP)
-
-- Agenda / Google Calendar
-- Financeiro e recibos
 - WhatsApp Connect
 - IA de anamnese/exames
 - Assinatura (Stripe)
 - Multi-usuário (secretária)
+- Hosting público do painel
 
 ## Licença
 

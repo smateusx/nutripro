@@ -10,9 +10,8 @@ import {
   setDoc,
   limit,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import type { AppUser, Invite, MealLog, Patient, Prescription } from '@nutripro/shared';
-import { db, storage } from './firebase';
+import type { AppUser, BodyMeasurement, Invite, MealLog, Patient, Prescription } from '@nutripro/shared';
+import { db } from './firebase';
 
 function nowIso() {
   return new Date().toISOString();
@@ -121,18 +120,46 @@ export async function listMealLogs(patientId: string, patientUserId: string): Pr
 export async function createMealLog(
   data: Omit<MealLog, 'id' | 'createdAt'>,
 ): Promise<string> {
+  const payload = clean({ ...data });
+  // Firestore doc limit ~1MB — fotos vão comprimidas em data URL (sem Storage)
+  const photo = typeof payload.photoUrl === 'string' ? payload.photoUrl : '';
+  if (photo.length > 700_000) {
+    throw new Error('Foto muito grande. Escolha outra ou recorte mais de perto.');
+  }
   const refDoc = await addDoc(collection(db, 'mealLogs'), {
-    ...clean({ ...data }),
+    ...payload,
     createdAt: nowIso(),
   });
   return refDoc.id;
 }
 
-export async function uploadMealPhoto(userId: string, localUri: string): Promise<string> {
-  const response = await fetch(localUri);
-  const blob = await response.blob();
-  const path = `mealLogs/${userId}/${Date.now()}.jpg`;
-  const storageRef = ref(storage, path);
-  await uploadBytes(storageRef, blob, { contentType: blob.type || 'image/jpeg' });
-  return getDownloadURL(storageRef);
+export async function listMeasurements(
+  patientId: string,
+  nutritionistId: string,
+): Promise<BodyMeasurement[]> {
+  const q = query(
+    collection(db, 'measurements'),
+    where('nutritionistId', '==', nutritionistId),
+    limit(60),
+  );
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as BodyMeasurement)
+    .filter((m) => m.patientId === patientId)
+    .sort(
+      (a, b) =>
+        (b.date || '').localeCompare(a.date || '') ||
+        (b.createdAt || '').localeCompare(a.createdAt || ''),
+    )
+    .slice(0, 30);
+}
+
+export async function createMeasurement(
+  data: Omit<BodyMeasurement, 'id' | 'createdAt'>,
+): Promise<string> {
+  const refDoc = await addDoc(collection(db, 'measurements'), {
+    ...clean({ ...data }),
+    createdAt: nowIso(),
+  });
+  return refDoc.id;
 }

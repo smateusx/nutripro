@@ -17,6 +17,7 @@ import type {
   AppUser,
   Appointment,
   AppointmentStatus,
+  BodyMeasurement,
   Invite,
   MealLog,
   Patient,
@@ -361,6 +362,32 @@ export async function updatePaymentStatus(id: string, status: PaymentStatus) {
 
 export async function deletePayment(id: string) {
   await deleteDoc(doc(db, 'payments', id));
+}
+
+export async function listMeasurements(
+  patientId: string,
+  nutritionistId: string,
+): Promise<BodyMeasurement[]> {
+  const q = query(collection(db, 'measurements'), where('nutritionistId', '==', nutritionistId));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as BodyMeasurement)
+    .filter((m) => m.patientId === patientId)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+export async function createMeasurement(
+  data: Omit<BodyMeasurement, 'id' | 'createdAt'>,
+): Promise<string> {
+  const ref = await addDoc(
+    collection(db, 'measurements'),
+    asData(clean({ ...data, createdAt: nowIso() })),
+  );
+  return ref.id;
+}
+
+export async function deleteMeasurement(id: string) {
+  await deleteDoc(doc(db, 'measurements', id));
 }
 
 export { serverTimestamp, Timestamp };
