@@ -212,4 +212,35 @@
   .nav-actions .btn-secondary {
     display: none;
   }
+
+  .landing-nav {
+    gap: 0.75rem;
+  }
+
+  .brand {
+    font-size: 1.3rem;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.6rem, 14vw, 3.8rem);
+  }
+
+  .lead {
+    font-size: 1.05rem;
+  }
+
+  .hero-cta .btn,
+  .nav-actions .btn {
+    width: 100%;
+  }
+
+  .hero-cta {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .landing-footer {
+    flex-direction: column;
+  }
 }

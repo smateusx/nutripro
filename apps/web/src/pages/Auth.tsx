@@ -1,10 +1,13 @@
 import { FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { friendlyFirebaseError } from '../lib/errors';
+import { useToast } from '../components/Toast';
 import './Auth.css';
 
 export function LoginPage() {
   const { login, user, configured } = useAuth();
+  const { push } = useToast();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,9 +22,10 @@ export function LoginPage() {
     setError('');
     try {
       await login(email, password);
+      push('Login realizado com sucesso.', 'success');
       navigate('/app');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
+      setError(friendlyFirebaseError(err));
     } finally {
       setBusy(false);
     }
@@ -29,18 +33,22 @@ export function LoginPage() {
 
   return (
     <div className="auth-page">
-      <form className="auth-card" onSubmit={onSubmit}>
+      <form className="auth-card" onSubmit={onSubmit} noValidate>
         <Link to="/" className="auth-brand">
           NutriPro
         </Link>
         <h1>Entrar</h1>
         <p>Acesse seu consultório digital.</p>
         {!configured && (
-          <div className="alert info">
+          <div className="alert info" role="status">
             Configure o Firebase no arquivo <code>.env</code> (veja <code>.env.example</code>).
           </div>
         )}
-        {error && <div className="alert error">{error}</div>}
+        {error && (
+          <div className="alert error" role="alert">
+            {error}
+          </div>
+        )}
         <div className="field">
           <label htmlFor="email">E-mail</label>
           <input
@@ -50,7 +58,11 @@ export function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
+            aria-describedby="email-hint"
           />
+          <span id="email-hint" className="field-hint">
+            Use o mesmo e-mail do cadastro.
+          </span>
         </div>
         <div className="field">
           <label htmlFor="password">Senha</label>
@@ -64,7 +76,7 @@ export function LoginPage() {
             autoComplete="current-password"
           />
         </div>
-        <button className="btn btn-primary" type="submit" disabled={busy}>
+        <button className="btn btn-primary" type="submit" disabled={busy} aria-busy={busy}>
           {busy ? 'Entrando…' : 'Entrar'}
         </button>
         <p className="auth-switch">
@@ -77,6 +89,7 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const { register, user, configured } = useAuth();
+  const { push } = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [crn, setCrn] = useState('');
@@ -89,13 +102,18 @@ export function RegisterPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (password.length < 6) {
+      setError('Use uma senha com pelo menos 6 caracteres.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       await register(name, email, password, crn);
+      push('Conta criada. Bem-vindo ao NutriPro!', 'success');
       navigate('/app');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível criar a conta.');
+      setError(friendlyFirebaseError(err));
     } finally {
       setBusy(false);
     }
@@ -103,18 +121,22 @@ export function RegisterPage() {
 
   return (
     <div className="auth-page">
-      <form className="auth-card" onSubmit={onSubmit}>
+      <form className="auth-card" onSubmit={onSubmit} noValidate>
         <Link to="/" className="auth-brand">
           NutriPro
         </Link>
         <h1>Começar grátis</h1>
         <p>Cadastre-se e atenda seu primeiro paciente em minutos.</p>
         {!configured && (
-          <div className="alert info">
+          <div className="alert info" role="status">
             Configure o Firebase no arquivo <code>.env</code> antes de criar contas reais.
           </div>
         )}
-        {error && <div className="alert error">{error}</div>}
+        {error && (
+          <div className="alert error" role="alert">
+            {error}
+          </div>
+        )}
         <div className="field">
           <label htmlFor="name">Nome completo</label>
           <input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
@@ -122,6 +144,7 @@ export function RegisterPage() {
         <div className="field">
           <label htmlFor="crn">CRN (opcional)</label>
           <input id="crn" value={crn} onChange={(e) => setCrn(e.target.value)} />
+          <span className="field-hint">Pode preencher depois nas configurações da conta.</span>
         </div>
         <div className="field">
           <label htmlFor="email">E-mail</label>
@@ -142,9 +165,13 @@ export function RegisterPage() {
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            aria-describedby="password-hint"
           />
+          <span id="password-hint" className="field-hint">
+            Mínimo de 6 caracteres.
+          </span>
         </div>
-        <button className="btn btn-primary" type="submit" disabled={busy}>
+        <button className="btn btn-primary" type="submit" disabled={busy} aria-busy={busy}>
           {busy ? 'Criando…' : 'Criar conta'}
         </button>
         <p className="auth-switch">

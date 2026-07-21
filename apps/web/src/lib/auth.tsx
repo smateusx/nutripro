@@ -51,7 +51,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       if (u) {
         try {
-          const p = await getUserProfile(u.uid);
+          let p = await getUserProfile(u.uid);
+          if (!p) {
+            const now = new Date().toISOString();
+            p = {
+              uid: u.uid,
+              email: u.email || '',
+              name: u.displayName || 'Nutricionista',
+              role: 'nutritionist',
+              brandColor: '#1B6B4A',
+              createdAt: now,
+              updatedAt: now,
+            };
+            await upsertUserProfile(p);
+          }
           setProfile(p);
         } catch {
           setProfile(null);

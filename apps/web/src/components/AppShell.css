@@ -1,5 +1,6 @@
 .shell {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: 260px 1fr;
   background:
@@ -7,12 +8,27 @@
     linear-gradient(180deg, #f7f3ea 0%, #efe8da 100%);
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 2000;
+  background: var(--np-green-900);
+  color: #fff;
+  padding: 0.65rem 1rem;
+  border-radius: 999px;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+}
+
 .shell-aside {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
   padding: 1.5rem 1.15rem;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   border-right: 1px solid rgba(20, 32, 26, 0.06);
   backdrop-filter: blur(10px);
 }
@@ -46,12 +62,17 @@
   border-radius: 12px;
   color: var(--np-muted);
   font-weight: 500;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
 }
 
 .shell-nav a.active,
-.shell-nav a:hover {
+.shell-nav a:hover,
+.shell-nav a:focus-visible {
   background: var(--np-green-100);
   color: var(--np-green-900);
+  outline: none;
 }
 
 .shell-user {
@@ -70,11 +91,38 @@
   display: block;
   font-size: 0.82rem;
   color: var(--np-muted);
+  word-break: break-word;
+}
+
+.shell-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shell-topbar {
+  display: none;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(20, 32, 26, 0.06);
+  background: rgba(255, 255, 255, 0.7);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.status-chip {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--np-green-700);
+  font-weight: 600;
 }
 
 .shell-main {
   padding: 1.75rem;
   overflow: auto;
+  outline: none;
 }
 
 .page-header {
@@ -90,32 +138,110 @@
   margin-top: 0.35rem;
 }
 
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--np-muted);
+  margin-bottom: 0.75rem;
+}
+
+.breadcrumbs a {
+  color: var(--np-green-700);
+  font-weight: 600;
+}
+
+.help-modal-backdrop,
+.nav-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 61, 44, 0.35);
+  z-index: 40;
+}
+
+.help-modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(92vw, 420px);
+  background: #fff;
+  border-radius: 18px;
+  padding: 1.35rem;
+  z-index: 50;
+  box-shadow: var(--np-shadow);
+}
+
+.help-steps {
+  margin: 1rem 0;
+  padding-left: 1.2rem;
+  color: var(--np-ink);
+  display: grid;
+  gap: 0.4rem;
+}
+
+.help-tip {
+  color: var(--np-muted);
+  font-size: 0.92rem;
+  margin-bottom: 1rem;
+}
+
+.help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.shell-bottom-nav {
+  display: none;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 2rem 1rem;
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+}
+
+.empty-state h3 {
+  font-size: 1.25rem;
+  color: var(--np-green-900);
+}
+
+.empty-state p {
+  color: var(--np-muted);
+  max-width: 28rem;
+}
+
 @media (max-width: 900px) {
   .shell {
     grid-template-columns: 1fr;
+    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
   }
 
   .shell-aside {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    border-right: 0;
-    border-bottom: 1px solid rgba(20, 32, 26, 0.06);
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(82vw, 280px);
+    z-index: 45;
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    border-right: 1px solid rgba(20, 32, 26, 0.08);
   }
 
-  .shell-nav {
-    flex-direction: row;
-    flex: 1 1 auto;
+  .shell-aside.open {
+    transform: translateX(0);
   }
 
-  .shell-user {
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+  .shell-topbar {
+    display: flex;
+  }
+
+  .menu-toggle {
+    min-height: 44px;
   }
 
   .shell-main {
@@ -124,5 +250,34 @@
 
   .page-header {
     flex-direction: column;
+  }
+
+  .shell-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid rgba(20, 32, 26, 0.08);
+    padding: 0.35rem 0.35rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+    backdrop-filter: blur(10px);
+  }
+
+  .shell-bottom-nav a {
+    text-align: center;
+    padding: 0.65rem 0.25rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--np-muted);
+    min-height: 48px;
+    display: grid;
+    place-items: center;
+  }
+
+  .shell-bottom-nav a.active {
+    color: var(--np-green-700);
   }
 }

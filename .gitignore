@@ -8,6 +8,8 @@ web-build/
 .env
 .env.*
 !.env.example
+.tmp-export/
+**/.tmp-export/
 *.log
 .DS_Store
 Thumbs.db

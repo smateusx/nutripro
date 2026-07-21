@@ -8,7 +8,6 @@ import {
   deleteDoc,
   query,
   where,
-  orderBy,
   addDoc,
   serverTimestamp,
   Timestamp,
@@ -16,8 +15,13 @@ import {
 import type {
   Anamnesis,
   AppUser,
+  Appointment,
+  AppointmentStatus,
   Invite,
+  MealLog,
   Patient,
+  Payment,
+  PaymentStatus,
   Prescription,
   FoodItem,
 } from '@nutripro/shared';
@@ -28,8 +32,20 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+/** Firestore rejects `undefined`; omit those keys (use null when intentional empty). */
+function clean(data: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+}
+
+// Firestore UpdateData is stricter than our cleaned plain objects
+function asData(data: Record<string, unknown>) {
+  return data as { [key: string]: string | number | boolean | null | object };
+}
+
 export async function upsertUserProfile(user: AppUser) {
-  await setDoc(doc(db, 'users', user.uid), user, { merge: true });
+  await setDoc(doc(db, 'users', user.uid), asData(clean({ ...user })), {
+    merge: true,
+  });
 }
 
 export async function getUserProfile(uid: string): Promise<AppUser | null> {
@@ -38,13 +54,12 @@ export async function getUserProfile(uid: string): Promise<AppUser | null> {
 }
 
 export async function listPatients(nutritionistId: string): Promise<Patient[]> {
-  const q = query(
-    collection(db, 'patients'),
-    where('nutritionistId', '==', nutritionistId),
-    orderBy('updatedAt', 'desc'),
-  );
+  // Sem orderBy no servidor enquanto o índice composto termina de construir
+  const q = query(collection(db, 'patients'), where('nutritionistId', '==', nutritionistId));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Patient);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as Patient)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
 export async function getPatient(id: string): Promise<Patient | null> {
@@ -56,29 +71,38 @@ export async function createPatient(
   nutritionistId: string,
   data: Omit<Patient, 'id' | 'nutritionistId' | 'createdAt' | 'updatedAt'>,
 ): Promise<string> {
-  const ref = await addDoc(collection(db, 'patients'), {
-    ...data,
-    nutritionistId,
-    patientUserId: null,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  });
+  const ref = await addDoc(
+    collection(db, 'patients'),
+    asData(
+      clean({
+        ...data,
+        nutritionistId,
+        patientUserId: null,
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+      }),
+    ),
+  );
   return ref.id;
 }
 
 export async function updatePatient(id: string, data: Partial<Patient>) {
-  await updateDoc(doc(db, 'patients', id), { ...data, updatedAt: nowIso() });
+  await updateDoc(doc(db, 'patients', id), asData(clean({ ...data, updatedAt: nowIso() })));
 }
 
 export async function deletePatient(id: string) {
   await deleteDoc(doc(db, 'patients', id));
 }
 
-export async function getAnamnesisByPatient(patientId: string): Promise<Anamnesis | null> {
-  const q = query(collection(db, 'anamneses'), where('patientId', '==', patientId));
+export async function getAnamnesisByPatient(
+  patientId: string,
+  nutritionistId: string,
+): Promise<Anamnesis | null> {
+  // Filtra por nutritionistId (bate com as rules) e depois pelo paciente no cliente
+  const q = query(collection(db, 'anamneses'), where('nutritionistId', '==', nutritionistId));
   const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const d = snap.docs[0]!;
+  const d = snap.docs.find((docSnap) => docSnap.data().patientId === patientId);
+  if (!d) return null;
   return { id: d.id, ...d.data() } as Anamnesis;
 }
 
@@ -89,27 +113,37 @@ export async function saveAnamnesis(
   existingId?: string,
 ): Promise<string> {
   if (existingId) {
-    await updateDoc(doc(db, 'anamneses', existingId), { ...data, updatedAt: nowIso() });
+    await updateDoc(
+      doc(db, 'anamneses', existingId),
+      asData(clean({ ...data, updatedAt: nowIso() })),
+    );
     return existingId;
   }
-  const ref = await addDoc(collection(db, 'anamneses'), {
-    patientId,
-    nutritionistId,
-    ...data,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  });
+  const ref = await addDoc(
+    collection(db, 'anamneses'),
+    asData(
+      clean({
+        patientId,
+        nutritionistId,
+        ...data,
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+      }),
+    ),
+  );
   return ref.id;
 }
 
-export async function listPrescriptions(patientId: string): Promise<Prescription[]> {
-  const q = query(
-    collection(db, 'prescriptions'),
-    where('patientId', '==', patientId),
-    orderBy('updatedAt', 'desc'),
-  );
+export async function listPrescriptions(
+  patientId: string,
+  nutritionistId: string,
+): Promise<Prescription[]> {
+  const q = query(collection(db, 'prescriptions'), where('nutritionistId', '==', nutritionistId));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Prescription);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as Prescription)
+    .filter((p) => p.patientId === patientId)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
 export async function getPrescription(id: string): Promise<Prescription | null> {
@@ -122,14 +156,22 @@ export async function savePrescription(
 ): Promise<string> {
   const { id, ...rest } = data;
   if (id) {
-    await updateDoc(doc(db, 'prescriptions', id), { ...rest, updatedAt: nowIso() });
+    await updateDoc(
+      doc(db, 'prescriptions', id),
+      asData(clean({ ...rest, updatedAt: nowIso() })),
+    );
     return id;
   }
-  const ref = await addDoc(collection(db, 'prescriptions'), {
-    ...rest,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  });
+  const ref = await addDoc(
+    collection(db, 'prescriptions'),
+    asData(
+      clean({
+        ...rest,
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+      }),
+    ),
+  );
   return ref.id;
 }
 
@@ -138,15 +180,30 @@ export async function activatePrescription(
   patientId: string,
   nutritionistId: string,
 ) {
-  const existing = await listPrescriptions(patientId);
+  const patientSnap = await getDoc(doc(db, 'patients', patientId));
+  const patientUserId = patientSnap.exists()
+    ? ((patientSnap.data().patientUserId as string | null | undefined) ?? null)
+    : null;
+
+  const existing = await listPrescriptions(patientId, nutritionistId);
   await Promise.all(
     existing
       .filter((p) => p.status === 'active' && p.id !== prescriptionId)
-      .map((p) => updateDoc(doc(db, 'prescriptions', p.id), { status: 'draft', updatedAt: nowIso() })),
+      .map((p) =>
+        updateDoc(doc(db, 'prescriptions', p.id), {
+          status: 'draft',
+          updatedAt: nowIso(),
+        }),
+      ),
   );
   await updateDoc(doc(db, 'prescriptions', prescriptionId), {
     status: 'active',
     nutritionistId,
+    patientUserId,
+    updatedAt: nowIso(),
+  });
+  await updateDoc(doc(db, 'patients', patientId), {
+    activePrescriptionId: prescriptionId,
     updatedAt: nowIso(),
   });
 }
@@ -198,12 +255,112 @@ export async function createInvite(
     acceptedByUid: null,
   };
   await setDoc(doc(db, 'invites', code), invite);
+
+  // Garante que o app do paciente consiga achar a dieta ativa por ID
+  try {
+    const rxs = await listPrescriptions(patientId, nutritionistId);
+    const active = rxs.find((p) => p.status === 'active');
+    if (active) {
+      const patientSnap = await getDoc(doc(db, 'patients', patientId));
+      const patientUserId = patientSnap.exists()
+        ? ((patientSnap.data().patientUserId as string | null | undefined) ?? null)
+        : null;
+      await updateDoc(doc(db, 'patients', patientId), {
+        activePrescriptionId: active.id,
+        updatedAt: nowIso(),
+      });
+      await updateDoc(doc(db, 'prescriptions', active.id), {
+        patientUserId,
+        updatedAt: nowIso(),
+      });
+    }
+  } catch {
+    // não bloqueia o convite
+  }
+
   return invite;
 }
 
 export async function getInvite(code: string): Promise<Invite | null> {
   const snap = await getDoc(doc(db, 'invites', code.toUpperCase()));
   return snap.exists() ? (snap.data() as Invite) : null;
+}
+
+export async function listMealLogsForPatient(
+  patientId: string,
+  nutritionistId: string,
+): Promise<MealLog[]> {
+  const q = query(
+    collection(db, 'mealLogs'),
+    where('nutritionistId', '==', nutritionistId),
+  );
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as MealLog)
+    .filter((log) => log.patientId === patientId)
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    .slice(0, 40);
+}
+
+export async function listAppointments(nutritionistId: string): Promise<Appointment[]> {
+  const q = query(collection(db, 'appointments'), where('nutritionistId', '==', nutritionistId));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as Appointment)
+    .sort((a, b) => (a.startsAt || '').localeCompare(b.startsAt || ''));
+}
+
+export async function createAppointment(
+  data: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt'>,
+): Promise<string> {
+  const now = nowIso();
+  const ref = await addDoc(
+    collection(db, 'appointments'),
+    asData(clean({ ...data, createdAt: now, updatedAt: now })),
+  );
+  return ref.id;
+}
+
+export async function updateAppointmentStatus(id: string, status: AppointmentStatus) {
+  await updateDoc(doc(db, 'appointments', id), {
+    status,
+    updatedAt: nowIso(),
+  });
+}
+
+export async function deleteAppointment(id: string) {
+  await deleteDoc(doc(db, 'appointments', id));
+}
+
+export async function listPayments(nutritionistId: string): Promise<Payment[]> {
+  const q = query(collection(db, 'payments'), where('nutritionistId', '==', nutritionistId));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as Payment)
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+export async function createPayment(
+  data: Omit<Payment, 'id' | 'createdAt' | 'updatedAt'>,
+): Promise<string> {
+  const now = nowIso();
+  const ref = await addDoc(
+    collection(db, 'payments'),
+    asData(clean({ ...data, createdAt: now, updatedAt: now })),
+  );
+  return ref.id;
+}
+
+export async function updatePaymentStatus(id: string, status: PaymentStatus) {
+  await updateDoc(doc(db, 'payments', id), {
+    status,
+    paidAt: status === 'paid' ? nowIso() : null,
+    updatedAt: nowIso(),
+  });
+}
+
+export async function deletePayment(id: string) {
+  await deleteDoc(doc(db, 'payments', id));
 }
 
 export { serverTimestamp, Timestamp };

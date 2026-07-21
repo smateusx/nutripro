@@ -10,21 +10,37 @@ service cloud.firestore {
       return request.auth.uid;
     }
 
+    function userPath() {
+      return /databases/$(database)/documents/users/$(uid());
+    }
+
+    function userExists() {
+      return exists(userPath());
+    }
+
     function userDoc() {
-      return get(/databases/$(database)/documents/users/$(uid())).data;
+      return get(userPath()).data;
     }
 
     function isNutritionist() {
-      return signedIn() && userDoc().role == 'nutritionist';
+      return signedIn() && userExists() && userDoc().role == 'nutritionist';
     }
 
     function isPatient() {
-      return signedIn() && userDoc().role == 'patient';
+      return signedIn() && userExists() && userDoc().role == 'patient';
+    }
+
+    function patientUnlinked() {
+      return !('patientUserId' in resource.data)
+        || resource.data.patientUserId == null;
     }
 
     match /users/{userId} {
       allow read: if signedIn() && uid() == userId;
-      allow create: if signedIn() && uid() == userId;
+      allow create: if signedIn()
+        && uid() == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.role in ['nutritionist', 'patient'];
       allow update: if signedIn() && uid() == userId;
     }
 
@@ -33,10 +49,11 @@ service cloud.firestore {
         resource.data.nutritionistId == uid() ||
         resource.data.patientUserId == uid()
       );
-      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow create: if isNutritionist()
+        && request.resource.data.nutritionistId == uid();
       allow update: if signedIn() && (
-        resource.data.nutritionistId == uid() ||
-        (resource.data.patientUserId == null && request.resource.data.patientUserId == uid()) ||
+        (isNutritionist() && resource.data.nutritionistId == uid()) ||
+        (patientUnlinked() && request.resource.data.patientUserId == uid()) ||
         resource.data.patientUserId == uid()
       );
       allow delete: if isNutritionist() && resource.data.nutritionistId == uid();
@@ -51,6 +68,7 @@ service cloud.firestore {
     match /prescriptions/{prescriptionId} {
       allow read: if signedIn() && (
         resource.data.nutritionistId == uid() ||
+        resource.data.patientUserId == uid() ||
         get(/databases/$(database)/documents/patients/$(resource.data.patientId)).data.patientUserId == uid()
       );
       allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
@@ -63,7 +81,8 @@ service cloud.firestore {
         request.resource.data.source == 'seed' ||
         request.resource.data.nutritionistId == uid()
       );
-      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+      allow update, delete: if isNutritionist()
+        && resource.data.nutritionistId == uid();
     }
 
     match /mealLogs/{logId} {
@@ -78,10 +97,28 @@ service cloud.firestore {
     match /invites/{code} {
       allow read: if signedIn();
       allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      // Aceite de convite: usuário autenticado aceita um convite ainda pendente
       allow update: if signedIn() && (
         resource.data.nutritionistId == uid() ||
-        (resource.data.status == 'pending' && request.resource.data.acceptedByUid == uid())
+        (resource.data.status == 'pending'
+          && request.resource.data.status == 'accepted'
+          && request.resource.data.acceptedByUid == uid()
+          && request.resource.data.patientId == resource.data.patientId
+          && request.resource.data.nutritionistId == resource.data.nutritionistId
+          && request.resource.data.code == resource.data.code)
       );
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if isNutritionist() && resource.data.nutritionistId == uid();
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isNutritionist() && resource.data.nutritionistId == uid();
+      allow create: if isNutritionist() && request.resource.data.nutritionistId == uid();
+      allow update, delete: if isNutritionist() && resource.data.nutritionistId == uid();
     }
   }
 }

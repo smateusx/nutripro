@@ -6,6 +6,9 @@ import { DashboardPage } from './pages/Dashboard';
 import { LandingPage } from './pages/Landing';
 import { PatientDetailPage, PatientFormPage, PatientsPage } from './pages/Patients';
 import { PrescriptionEditorPage } from './pages/Prescription';
+import { HelpPage } from './pages/Help';
+import { AgendaPage } from './pages/Agenda';
+import { FinancePage } from './pages/Finance';
 
 export function App() {
   return (
@@ -16,6 +19,9 @@ export function App() {
       <Route element={<ProtectedRoute />}>
         <Route path="/app" element={<AppShell />}>
           <Route index element={<DashboardPage />} />
+          <Route path="agenda" element={<AgendaPage />} />
+          <Route path="financeiro" element={<FinancePage />} />
+          <Route path="ajuda" element={<HelpPage />} />
           <Route path="pacientes" element={<PatientsPage />} />
           <Route path="pacientes/novo" element={<PatientFormPage />} />
           <Route path="pacientes/:id" element={<PatientDetailPage />} />

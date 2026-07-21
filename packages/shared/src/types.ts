@@ -27,12 +27,27 @@ export interface Patient {
   id: string;
   nutritionistId: string;
   patientUserId?: string | null;
+  activePrescriptionId?: string | null;
   name: string;
   email?: string;
   phone?: string;
   birthDate?: string;
   sex?: 'F' | 'M' | 'O';
   notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Prescription {
+  id: string;
+  patientId: string;
+  nutritionistId: string;
+  patientUserId?: string | null;
+  title: string;
+  status: PrescriptionStatus;
+  meals: Meal[];
+  notes?: string;
+  totals: Nutrients;
   createdAt: string;
   updatedAt: string;
 }
@@ -80,19 +95,6 @@ export interface Meal {
   items: PrescriptionItem[];
 }
 
-export interface Prescription {
-  id: string;
-  patientId: string;
-  nutritionistId: string;
-  title: string;
-  status: PrescriptionStatus;
-  meals: Meal[];
-  notes?: string;
-  totals: Nutrients;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface MealLog {
   id: string;
   patientId: string;
@@ -114,6 +116,37 @@ export interface Invite {
   createdAt: string;
   acceptedAt?: string | null;
   acceptedByUid?: string | null;
+}
+
+export type AppointmentStatus = 'scheduled' | 'done' | 'cancelled';
+
+export interface Appointment {
+  id: string;
+  nutritionistId: string;
+  patientId: string;
+  patientName: string;
+  title: string;
+  notes?: string;
+  startsAt: string;
+  endsAt: string;
+  status: AppointmentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PaymentStatus = 'pending' | 'paid' | 'cancelled';
+
+export interface Payment {
+  id: string;
+  nutritionistId: string;
+  patientId: string;
+  patientName: string;
+  description: string;
+  amount: number;
+  status: PaymentStatus;
+  paidAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const MEAL_TEMPLATES: Array<{ id: string; name: string; time: string }> = [

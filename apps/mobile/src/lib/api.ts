@@ -5,17 +5,21 @@ import {
   getDocs,
   query,
   where,
-  orderBy,
   addDoc,
   updateDoc,
   setDoc,
   limit,
 } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { AppUser, Invite, MealLog, Patient, Prescription } from '@nutripro/shared';
-import { db } from './firebase';
+import { db, storage } from './firebase';
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function clean<T extends Record<string, unknown>>(data: T): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
 }
 
 export async function getUserProfile(uid: string): Promise<AppUser | null> {
@@ -24,15 +28,33 @@ export async function getUserProfile(uid: string): Promise<AppUser | null> {
 }
 
 export async function upsertPatientProfile(user: AppUser) {
-  await setDoc(doc(db, 'users', user.uid), user, { merge: true });
+  await setDoc(doc(db, 'users', user.uid), clean({ ...user }), { merge: true });
 }
 
 export async function acceptInvite(code: string, uid: string, email: string, name: string) {
-  const inviteRef = doc(db, 'invites', code.toUpperCase());
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) throw new Error('Informe o código do convite.');
+
+  const inviteRef = doc(db, 'invites', normalized);
   const snap = await getDoc(inviteRef);
-  if (!snap.exists()) throw new Error('Convite inválido');
+  if (!snap.exists()) {
+    throw new Error('Convite inválido. Confira o código ou gere um novo no painel.');
+  }
   const invite = snap.data() as Invite;
-  if (invite.status !== 'pending') throw new Error('Convite já utilizado');
+  if (invite.status !== 'pending') {
+    throw new Error('Este convite já foi usado. Peça um novo código ao nutricionista.');
+  }
+
+  const profile: AppUser = {
+    uid,
+    email,
+    name: name || invite.patientName,
+    role: 'patient',
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  await upsertPatientProfile(profile);
 
   await updateDoc(inviteRef, {
     status: 'accepted',
@@ -45,15 +67,6 @@ export async function acceptInvite(code: string, uid: string, email: string, nam
     updatedAt: nowIso(),
   });
 
-  const profile: AppUser = {
-    uid,
-    email,
-    name: name || invite.patientName,
-    role: 'patient',
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-  };
-  await upsertPatientProfile(profile);
   return { invite, profile };
 }
 
@@ -65,36 +78,61 @@ export async function getPatientForUser(uid: string): Promise<Patient | null> {
   return { id: d.id, ...d.data() } as Patient;
 }
 
-export async function getActivePrescription(patientId: string): Promise<Prescription | null> {
-  const q = query(
-    collection(db, 'prescriptions'),
-    where('patientId', '==', patientId),
-    where('status', '==', 'active'),
-    limit(1),
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const d = snap.docs[0]!;
-  return { id: d.id, ...d.data() } as Prescription;
+export async function getActivePrescription(patient: Patient): Promise<Prescription | null> {
+  // 1) Documento direto (funciona com rules de get)
+  if (patient.activePrescriptionId) {
+    const snap = await getDoc(doc(db, 'prescriptions', patient.activePrescriptionId));
+    if (snap.exists()) {
+      return { id: snap.id, ...snap.data() } as Prescription;
+    }
+  }
+
+  // 2) Query por patientUserId denormalizado (compatível com rules de list)
+  if (patient.patientUserId) {
+    const q = query(
+      collection(db, 'prescriptions'),
+      where('patientUserId', '==', patient.patientUserId),
+      limit(20),
+    );
+    const snap = await getDocs(q);
+    const active = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }) as Prescription)
+      .find((p) => p.patientId === patient.id && p.status === 'active');
+    if (active) return active;
+  }
+
+  return null;
 }
 
-export async function listMealLogs(patientId: string): Promise<MealLog[]> {
+export async function listMealLogs(patientId: string, patientUserId: string): Promise<MealLog[]> {
   const q = query(
     collection(db, 'mealLogs'),
-    where('patientId', '==', patientId),
-    orderBy('createdAt', 'desc'),
-    limit(30),
+    where('patientUserId', '==', patientUserId),
+    limit(40),
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as MealLog);
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as MealLog)
+    .filter((log) => log.patientId === patientId)
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    .slice(0, 30);
 }
 
 export async function createMealLog(
   data: Omit<MealLog, 'id' | 'createdAt'>,
 ): Promise<string> {
-  const ref = await addDoc(collection(db, 'mealLogs'), {
-    ...data,
+  const refDoc = await addDoc(collection(db, 'mealLogs'), {
+    ...clean({ ...data }),
     createdAt: nowIso(),
   });
-  return ref.id;
+  return refDoc.id;
+}
+
+export async function uploadMealPhoto(userId: string, localUri: string): Promise<string> {
+  const response = await fetch(localUri);
+  const blob = await response.blob();
+  const path = `mealLogs/${userId}/${Date.now()}.jpg`;
+  const storageRef = ref(storage, path);
+  await uploadBytes(storageRef, blob, { contentType: blob.type || 'image/jpeg' });
+  return getDownloadURL(storageRef);
 }

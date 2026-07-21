@@ -28,7 +28,7 @@ export function DietScreen() {
     setLoading(true);
     setError('');
     try {
-      const active = await getActivePrescription(patient.id);
+      const active = await getActivePrescription(patient);
       setRx(active);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar dieta');

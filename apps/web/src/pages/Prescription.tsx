@@ -9,12 +9,9 @@ import {
   type PrescriptionItem,
 } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
-import {
-  activatePrescription,
-  getPrescription,
-  listFoods,
-  savePrescription,
-} from '../lib/api';
+import { activatePrescription, getPrescription, listFoods, savePrescription } from '../lib/api';
+import { friendlyFirebaseError } from '../lib/errors';
+import { useToast } from '../components/Toast';
 import './Prescription.css';
 
 function emptyMeals(): Meal[] {
@@ -29,6 +26,7 @@ function emptyMeals(): Meal[] {
 export function PrescriptionEditorPage() {
   const { id: patientId = '', prescriptionId } = useParams();
   const { user } = useAuth();
+  const { push } = useToast();
   const navigate = useNavigate();
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [title, setTitle] = useState('Plano alimentar');
@@ -53,7 +51,7 @@ export function PrescriptionEditorPage() {
     if (!user) return;
     listFoods(user.uid)
       .then(setFoods)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Erro ao carregar alimentos'));
+      .catch((err) => setError(friendlyFirebaseError(err)));
   }, [user]);
 
   useEffect(() => {
@@ -131,10 +129,13 @@ export function PrescriptionEditorPage() {
       setSavedId(id);
       if (asActive) {
         await activatePrescription(id, patientId, user.uid);
+        push('Plano ativado para o paciente.', 'success');
+      } else {
+        push('Rascunho salvo.', 'success');
       }
       navigate(`/app/pacientes/${patientId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao salvar prescrição');
+      setError(friendlyFirebaseError(err));
     } finally {
       setBusy(false);
     }
@@ -142,11 +143,21 @@ export function PrescriptionEditorPage() {
 
   return (
     <div className="rx-page">
+      <nav className="breadcrumbs" aria-label="Você está em">
+        <Link to="/app">Início</Link>
+        <span>/</span>
+        <Link to="/app/pacientes">Pacientes</Link>
+        <span>/</span>
+        <Link to={`/app/pacientes/${patientId}`}>Ficha</Link>
+        <span>/</span>
+        <span>Prescrição</span>
+      </nav>
       <div className="page-header">
         <div>
           <h1>Prescrição alimentar</h1>
           <p>
-            <Link to={`/app/pacientes/${patientId}`}>Voltar ao paciente</Link>
+            Monte as refeições à esquerda e busque alimentos à direita. Rascunho não aparece para o
+            paciente até ativar.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

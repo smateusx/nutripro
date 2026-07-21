@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { Anamnesis, Patient, Prescription } from '@nutripro/shared';
+import type { Anamnesis, MealLog, Patient, Prescription } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
 import {
   createInvite,
@@ -8,22 +8,28 @@ import {
   deletePatient,
   getAnamnesisByPatient,
   getPatient,
+  listMealLogsForPatient,
   listPatients,
   listPrescriptions,
   saveAnamnesis,
 } from '../lib/api';
+import { friendlyFirebaseError } from '../lib/errors';
+import { useToast } from '../components/Toast';
+import { EmptyState } from '../components/EmptyState';
 
 export function PatientsPage() {
   const { user } = useAuth();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [q, setQ] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user) return;
     listPatients(user.uid)
       .then(setPatients)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Erro ao listar'));
+      .catch((err) => setError(friendlyFirebaseError(err)))
+      .finally(() => setLoading(false));
   }, [user]);
 
   const filtered = patients.filter((p) =>
@@ -32,53 +38,81 @@ export function PatientsPage() {
 
   return (
     <div>
+      <nav className="breadcrumbs" aria-label="Você está em">
+        <Link to="/app">Início</Link>
+        <span>/</span>
+        <span>Pacientes</span>
+      </nav>
       <div className="page-header">
         <div>
           <h1>Pacientes</h1>
-          <p>Gerencie cadastros e acompanhe vínculos com o app.</p>
+          <p>Busque pelo nome e abra a ficha para anamnese e dieta.</p>
         </div>
         <Link to="/app/pacientes/novo" className="btn btn-primary">
           Novo paciente
         </Link>
       </div>
-      {error && <div className="alert error">{error}</div>}
+      {error && (
+        <div className="alert error" role="alert">
+          {error}
+        </div>
+      )}
       <div className="card-panel" style={{ marginBottom: '1rem' }}>
         <div className="field">
-          <label htmlFor="search">Buscar</label>
+          <label htmlFor="search">Buscar por nome</label>
           <input
             id="search"
-            placeholder="Nome do paciente"
+            placeholder="Ex.: Maria Silva"
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            aria-describedby="search-hint"
           />
+          <span id="search-hint" className="field-hint">
+            Digite para filtrar a lista em tempo real.
+          </span>
         </div>
       </div>
       <div className="card-panel">
-        {filtered.length === 0 ? (
-          <p style={{ color: 'var(--np-muted)' }}>Nenhum paciente encontrado.</p>
+        {loading ? (
+          <p style={{ color: 'var(--np-muted)' }} aria-live="polite">
+            Carregando…
+          </p>
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title={q ? 'Nenhum resultado' : 'Nenhum paciente'}
+            description={
+              q
+                ? 'Tente outro nome ou limpe a busca.'
+                : 'Cadastre o primeiro paciente para começar.'
+            }
+            actionLabel={q ? undefined : 'Novo paciente'}
+            actionTo={q ? undefined : '/app/pacientes/novo'}
+          />
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Nome</th>
-                <th>E-mail</th>
-                <th>Telefone</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>{p.email || '—'}</td>
-                  <td>{p.phone || '—'}</td>
-                  <td>
-                    <Link to={`/app/pacientes/${p.id}`}>Detalhes</Link>
-                  </td>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>E-mail</th>
+                  <th>Telefone</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filtered.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.name}</td>
+                    <td>{p.email || '—'}</td>
+                    <td>{p.phone || '—'}</td>
+                    <td>
+                      <Link to={`/app/pacientes/${p.id}`}>Abrir ficha</Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
@@ -87,6 +121,7 @@ export function PatientsPage() {
 
 export function PatientFormPage() {
   const { user } = useAuth();
+  const { push } = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -100,11 +135,15 @@ export function PatientFormPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!user) return;
+    if (!name.trim()) {
+      setError('Informe o nome do paciente.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const id = await createPatient(user.uid, {
-        name,
+        name: name.trim(),
         email: email || undefined,
         phone: phone || undefined,
         birthDate: birthDate || undefined,
@@ -112,9 +151,10 @@ export function PatientFormPage() {
         notes: notes || undefined,
         patientUserId: null,
       });
+      push('Paciente cadastrado.', 'success');
       navigate(`/app/pacientes/${id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao salvar');
+      setError(friendlyFirebaseError(err));
     } finally {
       setBusy(false);
     }
@@ -122,16 +162,27 @@ export function PatientFormPage() {
 
   return (
     <div>
+      <nav className="breadcrumbs" aria-label="Você está em">
+        <Link to="/app">Início</Link>
+        <span>/</span>
+        <Link to="/app/pacientes">Pacientes</Link>
+        <span>/</span>
+        <span>Novo</span>
+      </nav>
       <div className="page-header">
         <div>
           <h1>Novo paciente</h1>
-          <p>Cadastro rápido para começar a avaliação.</p>
+          <p>Só o nome é obrigatório. O restante pode completar depois.</p>
         </div>
       </div>
-      <form className="card-panel form-grid" onSubmit={onSubmit} style={{ maxWidth: 720 }}>
-        {error && <div className="alert error">{error}</div>}
+      <form className="card-panel form-grid" onSubmit={onSubmit} style={{ maxWidth: 720 }} noValidate>
+        {error && (
+          <div className="alert error" role="alert">
+            {error}
+          </div>
+        )}
         <div className="field">
-          <label htmlFor="name">Nome</label>
+          <label htmlFor="name">Nome *</label>
           <input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="form-grid two">
@@ -168,11 +219,11 @@ export function PatientFormPage() {
           <label htmlFor="notes">Observações</label>
           <textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            {busy ? 'Salvando…' : 'Salvar'}
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" type="submit" disabled={busy} aria-busy={busy}>
+            {busy ? 'Salvando…' : 'Salvar paciente'}
           </button>
-          <button className="btn btn-secondary" type="button" onClick={() => navigate(-1)}>
+          <button className="btn btn-secondary" type="button" onClick={() => navigate('/app/pacientes')}>
             Cancelar
           </button>
         </div>
@@ -184,29 +235,40 @@ export function PatientFormPage() {
 export function PatientDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
+  const { push } = useToast();
   const navigate = useNavigate();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [anamnesis, setAnamnesis] = useState<Anamnesis | null>(null);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [mealLogs, setMealLogs] = useState<MealLog[]>([]);
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   async function reload() {
-    if (!id) return;
-    const [p, a, rx] = await Promise.all([
-      getPatient(id),
-      getAnamnesisByPatient(id),
-      listPrescriptions(id),
-    ]);
+    if (!id || !user) return;
+    const p = await getPatient(id);
     setPatient(p);
+    if (!p) return;
+    const [a, rx, logs] = await Promise.all([
+      getAnamnesisByPatient(id, user.uid),
+      listPrescriptions(id, user.uid),
+      listMealLogsForPatient(id, user.uid),
+    ]);
     setAnamnesis(a);
     setPrescriptions(rx);
+    setMealLogs(logs);
   }
 
   useEffect(() => {
-    reload().catch((err) => setError(err instanceof Error ? err.message : 'Erro'));
-  }, [id]);
+    if (!user) return;
+    setLoading(true);
+    setError('');
+    reload()
+      .catch((err) => setError(friendlyFirebaseError(err)))
+      .finally(() => setLoading(false));
+  }, [id, user]);
 
   async function saveAnam(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -233,10 +295,11 @@ export function PatientDetailPage() {
         },
         anamnesis?.id,
       );
-      const a = await getAnamnesisByPatient(patient.id);
+      const a = await getAnamnesisByPatient(patient.id, user.uid);
       setAnamnesis(a);
+      push('Anamnese salva.', 'success');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao salvar anamnese');
+      setError(friendlyFirebaseError(err));
     } finally {
       setSaving(false);
     }
@@ -247,23 +310,55 @@ export function PatientDetailPage() {
     try {
       const invite = await createInvite(user.uid, patient.id, patient.name);
       setInviteCode(invite.code);
+      push(`Código gerado: ${invite.code}`, 'success');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao gerar convite');
+      setError(friendlyFirebaseError(err));
     }
   }
 
   async function onDelete() {
-    if (!patient || !confirm('Excluir este paciente?')) return;
-    await deletePatient(patient.id);
-    navigate('/app/pacientes');
+    if (!patient) return;
+    const ok = window.confirm(
+      `Excluir ${patient.name}? Esta ação não pode ser desfeita neste MVP.`,
+    );
+    if (!ok) return;
+    try {
+      await deletePatient(patient.id);
+      push('Paciente excluído.', 'info');
+      navigate('/app/pacientes');
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    }
+  }
+
+  if (loading) {
+    return (
+      <p style={{ color: 'var(--np-muted)' }} aria-live="polite">
+        Carregando ficha…
+      </p>
+    );
   }
 
   if (!patient) {
-    return <p style={{ color: 'var(--np-muted)' }}>{error || 'Carregando paciente…'}</p>;
+    return (
+      <EmptyState
+        title="Paciente não encontrado"
+        description={error || 'Volte à lista e escolha outro paciente.'}
+        actionLabel="Ver pacientes"
+        actionTo="/app/pacientes"
+      />
+    );
   }
 
   return (
     <div>
+      <nav className="breadcrumbs" aria-label="Você está em">
+        <Link to="/app">Início</Link>
+        <span>/</span>
+        <Link to="/app/pacientes">Pacientes</Link>
+        <span>/</span>
+        <span>{patient.name}</span>
+      </nav>
       <div className="page-header">
         <div>
           <h1>{patient.name}</h1>
@@ -284,48 +379,83 @@ export function PatientDetailPage() {
         </div>
       </div>
 
-      {error && <div className="alert error" style={{ marginBottom: '1rem' }}>{error}</div>}
+      {error && (
+        <div className="alert error" style={{ marginBottom: '1rem' }} role="alert">
+          {error}
+        </div>
+      )}
       {inviteCode && (
-        <div className="alert info" style={{ marginBottom: '1rem' }}>
-          Código de convite: <strong>{inviteCode}</strong> — o paciente usa no app NutriPro.
+        <div className="alert success" style={{ marginBottom: '1rem' }} role="status">
+          Código de convite: <strong>{inviteCode}</strong> — envie ao paciente para entrar no app.
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ marginLeft: '0.5rem' }}
+            onClick={() => {
+              void navigator.clipboard?.writeText(inviteCode);
+              push('Código copiado.', 'success');
+            }}
+          >
+            Copiar
+          </button>
         </div>
       )}
 
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+      <div
+        style={{
+          display: 'grid',
+          gap: '1rem',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+        }}
+      >
         <form className="card-panel form-grid" onSubmit={saveAnam}>
           <h2 style={{ fontSize: '1.2rem' }}>Anamnese</h2>
+          <p className="field-hint">Preencha o que for relevante nesta consulta.</p>
           <div className="field">
-            <label>Queixa principal</label>
-            <textarea name="chiefComplaint" defaultValue={anamnesis?.chiefComplaint} />
+            <label htmlFor="chiefComplaint">Queixa principal</label>
+            <textarea
+              id="chiefComplaint"
+              name="chiefComplaint"
+              defaultValue={anamnesis?.chiefComplaint}
+            />
           </div>
           <div className="field">
-            <label>Objetivos</label>
-            <textarea name="goals" defaultValue={anamnesis?.goals} />
+            <label htmlFor="goals">Objetivos</label>
+            <textarea id="goals" name="goals" defaultValue={anamnesis?.goals} />
           </div>
           <div className="field">
-            <label>Histórico clínico</label>
-            <textarea name="medicalHistory" defaultValue={anamnesis?.medicalHistory} />
+            <label htmlFor="medicalHistory">Histórico clínico</label>
+            <textarea
+              id="medicalHistory"
+              name="medicalHistory"
+              defaultValue={anamnesis?.medicalHistory}
+            />
           </div>
           <div className="field">
-            <label>Medicamentos</label>
-            <textarea name="medications" defaultValue={anamnesis?.medications} />
+            <label htmlFor="medications">Medicamentos</label>
+            <textarea id="medications" name="medications" defaultValue={anamnesis?.medications} />
           </div>
           <div className="field">
-            <label>Alergias</label>
-            <textarea name="allergies" defaultValue={anamnesis?.allergies} />
+            <label htmlFor="allergies">Alergias</label>
+            <textarea id="allergies" name="allergies" defaultValue={anamnesis?.allergies} />
           </div>
           <div className="field">
-            <label>Restrições alimentares</label>
-            <textarea name="foodRestrictions" defaultValue={anamnesis?.foodRestrictions} />
+            <label htmlFor="foodRestrictions">Restrições alimentares</label>
+            <textarea
+              id="foodRestrictions"
+              name="foodRestrictions"
+              defaultValue={anamnesis?.foodRestrictions}
+            />
           </div>
           <div className="field">
-            <label>Estilo de vida</label>
-            <textarea name="lifestyle" defaultValue={anamnesis?.lifestyle} />
+            <label htmlFor="lifestyle">Estilo de vida</label>
+            <textarea id="lifestyle" name="lifestyle" defaultValue={anamnesis?.lifestyle} />
           </div>
           <div className="form-grid two">
             <div className="field">
-              <label>Horas de sono</label>
+              <label htmlFor="sleepHours">Horas de sono</label>
               <input
+                id="sleepHours"
                 name="sleepHours"
                 type="number"
                 min={0}
@@ -334,8 +464,12 @@ export function PatientDetailPage() {
               />
             </div>
             <div className="field">
-              <label>Atividade</label>
-              <select name="activityLevel" defaultValue={anamnesis?.activityLevel || ''}>
+              <label htmlFor="activityLevel">Atividade</label>
+              <select
+                id="activityLevel"
+                name="activityLevel"
+                defaultValue={anamnesis?.activityLevel || ''}
+              >
                 <option value="">—</option>
                 <option value="sedentary">Sedentário</option>
                 <option value="light">Leve</option>
@@ -344,7 +478,7 @@ export function PatientDetailPage() {
               </select>
             </div>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={saving}>
+          <button className="btn btn-primary" type="submit" disabled={saving} aria-busy={saving}>
             {saving ? 'Salvando…' : 'Salvar anamnese'}
           </button>
         </form>
@@ -352,37 +486,84 @@ export function PatientDetailPage() {
         <section className="card-panel">
           <h2 style={{ fontSize: '1.2rem', marginBottom: '0.75rem' }}>Prescrições</h2>
           {prescriptions.length === 0 ? (
-            <p style={{ color: 'var(--np-muted)' }}>Nenhuma prescrição ainda.</p>
+            <EmptyState
+              title="Nenhuma dieta ainda"
+              description="Monte a primeira prescrição para este paciente."
+              actionLabel="Nova prescrição"
+              actionTo={`/app/pacientes/${patient.id}/prescricao`}
+            />
           ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Título</th>
-                  <th>Status</th>
-                  <th>Kcal</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {prescriptions.map((rx) => (
-                  <tr key={rx.id}>
-                    <td>{rx.title}</td>
-                    <td>
-                      <span className={`badge ${rx.status === 'draft' ? 'draft' : ''}`}>
-                        {rx.status === 'active' ? 'Ativa' : 'Rascunho'}
-                      </span>
-                    </td>
-                    <td>{rx.totals?.kcal ?? 0}</td>
-                    <td>
-                      <Link to={`/app/pacientes/${patient.id}/prescricao/${rx.id}`}>Editar</Link>
-                    </td>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Título</th>
+                    <th>Status</th>
+                    <th>Kcal</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {prescriptions.map((rx) => (
+                    <tr key={rx.id}>
+                      <td>{rx.title}</td>
+                      <td>
+                        <span className={`badge ${rx.status === 'draft' ? 'draft' : ''}`}>
+                          {rx.status === 'active' ? 'Ativa' : 'Rascunho'}
+                        </span>
+                      </td>
+                      <td>{rx.totals?.kcal ?? 0}</td>
+                      <td>
+                        <Link to={`/app/pacientes/${patient.id}/prescricao/${rx.id}`}>Editar</Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>
+
+      <section className="card-panel" style={{ marginTop: '1rem' }}>
+        <h2 style={{ fontSize: '1.2rem', marginBottom: '0.75rem' }}>Diário do app</h2>
+        {mealLogs.length === 0 ? (
+          <p style={{ color: 'var(--np-muted)', margin: 0 }}>
+            Ainda sem registros. Quando o paciente anotar refeições no app, elas aparecem aqui.
+          </p>
+        ) : (
+          <div style={{ display: 'grid', gap: '0.75rem' }}>
+            {mealLogs.map((log) => (
+              <article
+                key={log.id}
+                style={{
+                  border: '1px solid rgba(20,32,26,0.08)',
+                  borderRadius: 12,
+                  padding: '0.85rem 1rem',
+                }}
+              >
+                <strong>
+                  {log.mealName || 'Refeição'} · {log.date}
+                </strong>
+                <p style={{ margin: '0.4rem 0 0' }}>{log.notes}</p>
+                {log.photoUrl ? (
+                  <img
+                    src={log.photoUrl}
+                    alt={`Foto do diário: ${log.mealName || 'refeição'}`}
+                    style={{
+                      display: 'block',
+                      marginTop: '0.65rem',
+                      maxWidth: '100%',
+                      width: 280,
+                      borderRadius: 10,
+                    }}
+                  />
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

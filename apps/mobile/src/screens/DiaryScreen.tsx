@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,9 +11,10 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import type { MealLog } from '@nutripro/shared';
 import { useAuth } from '../lib/auth';
-import { createMealLog, listMealLogs } from '../lib/api';
+import { createMealLog, listMealLogs, uploadMealPhoto } from '../lib/api';
 import { colors } from '../theme';
 
 export function DiaryScreen() {
@@ -20,21 +22,22 @@ export function DiaryScreen() {
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [notes, setNotes] = useState('');
   const [mealName, setMealName] = useState('Refeição');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    if (!patient) return;
+    if (!patient || !user) return;
     setLoading(true);
     try {
-      setLogs(await listMealLogs(patient.id));
+      setLogs(await listMealLogs(patient.id, user.uid));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar diário');
     } finally {
       setLoading(false);
     }
-  }, [patient]);
+  }, [patient, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -42,11 +45,33 @@ export function DiaryScreen() {
     }, [load]),
   );
 
+  async function pickPhoto() {
+    setError('');
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError('Permissão da galeria necessária para anexar foto.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+      allowsEditing: true,
+      aspect: [4, 3],
+    });
+    if (!result.canceled && result.assets[0]?.uri) {
+      setPhotoUri(result.assets[0].uri);
+    }
+  }
+
   async function onSave() {
     if (!user || !patient || !notes.trim()) return;
     setBusy(true);
     setError('');
     try {
+      let photoUrl: string | null = null;
+      if (photoUri) {
+        photoUrl = await uploadMealPhoto(user.uid, photoUri);
+      }
       await createMealLog({
         patientId: patient.id,
         nutritionistId: patient.nutritionistId,
@@ -54,9 +79,10 @@ export function DiaryScreen() {
         date: new Date().toISOString().slice(0, 10),
         mealName,
         notes: notes.trim(),
-        photoUrl: null,
+        photoUrl,
       });
       setNotes('');
+      setPhotoUri(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao salvar');
@@ -97,6 +123,20 @@ export function DiaryScreen() {
         value={notes}
         onChangeText={setNotes}
       />
+
+      {photoUri ? (
+        <View style={styles.previewWrap}>
+          <Image source={{ uri: photoUri }} style={styles.preview} />
+          <Pressable onPress={() => setPhotoUri(null)}>
+            <Text style={styles.link}>Remover foto</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable style={styles.secondaryBtn} onPress={pickPhoto}>
+          <Text style={styles.secondaryText}>Anexar foto</Text>
+        </Pressable>
+      )}
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={styles.button} onPress={onSave} disabled={busy}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Registrar</Text>}
@@ -112,6 +152,9 @@ export function DiaryScreen() {
               {log.mealName || 'Refeição'} · {log.date}
             </Text>
             <Text style={styles.cardBody}>{log.notes}</Text>
+            {log.photoUrl ? (
+              <Image source={{ uri: log.photoUrl }} style={styles.logPhoto} />
+            ) : null}
           </View>
         ))
       )}
@@ -142,6 +185,18 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   buttonText: { color: '#fff', fontWeight: '700' },
+  secondaryBtn: {
+    borderWidth: 1,
+    borderColor: colors.green700,
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  secondaryText: { color: colors.green700, fontWeight: '700' },
+  previewWrap: { marginBottom: 12 },
+  preview: { width: '100%', height: 180, borderRadius: 14, marginBottom: 8 },
+  link: { color: colors.green700, fontWeight: '600' },
   section: { fontSize: 18, fontWeight: '700', color: colors.green900, marginBottom: 10 },
   card: {
     backgroundColor: '#fff',
@@ -151,5 +206,6 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontWeight: '700', color: colors.green900, marginBottom: 4 },
   cardBody: { color: colors.ink },
+  logPhoto: { width: '100%', height: 160, borderRadius: 12, marginTop: 10 },
   error: { color: '#b42318', marginBottom: 8 },
 });
