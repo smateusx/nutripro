@@ -226,6 +226,29 @@ export async function listFoods(nutritionistId: string): Promise<FoodItem[]> {
   return foods.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
+export async function createCustomFood(
+  nutritionistId: string,
+  data: {
+    name: string;
+    category?: string;
+    servingLabel?: string;
+    servingGrams?: number;
+    nutrientsPer100g: FoodItem['nutrientsPer100g'];
+  },
+): Promise<FoodItem> {
+  const payload = {
+    name: data.name.trim(),
+    category: data.category?.trim() || 'Personalizado',
+    servingLabel: data.servingLabel?.trim() || '100 g',
+    servingGrams: data.servingGrams || 100,
+    nutrientsPer100g: data.nutrientsPer100g,
+    source: 'custom' as const,
+    nutritionistId,
+  };
+  const ref = await addDoc(collection(db, 'foods'), asData(clean({ ...payload })));
+  return { id: ref.id, ...payload };
+}
+
 export async function seedFoodsIfEmpty() {
   const snap = await getDocs(query(collection(db, 'foods'), where('source', '==', 'seed')));
   if (!snap.empty) return;

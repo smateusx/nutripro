@@ -45,6 +45,9 @@ export function AppShell() {
           <NavLink to="/app/financeiro" onClick={() => setNavOpen(false)}>
             Financeiro
           </NavLink>
+          <NavLink to="/app/configuracoes" onClick={() => setNavOpen(false)}>
+            Configurações
+          </NavLink>
           <NavLink to="/app/ajuda" onClick={() => setNavOpen(false)}>
             Ajuda
           </NavLink>

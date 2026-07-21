@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   MEAL_TEMPLATES,
@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../lib/auth';
 import {
   activatePrescription,
+  createCustomFood,
   getPatient,
   getPrescription,
   listFoods,
@@ -47,6 +48,8 @@ export function PrescriptionEditorPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [showCustomFood, setShowCustomFood] = useState(false);
+  const [savingFood, setSavingFood] = useState(false);
 
   const totals = useMemo(() => prescriptionTotals(meals), [meals]);
 
@@ -56,11 +59,14 @@ export function PrescriptionEditorPage() {
     return foods.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 40);
   }, [foods, search]);
 
+  async function reloadFoods() {
+    if (!user) return;
+    setFoods(await listFoods(user.uid));
+  }
+
   useEffect(() => {
     if (!user) return;
-    listFoods(user.uid)
-      .then(setFoods)
-      .catch((err) => setError(friendlyFirebaseError(err)));
+    reloadFoods().catch((err) => setError(friendlyFirebaseError(err)));
   }, [user]);
 
   useEffect(() => {
@@ -83,11 +89,7 @@ export function PrescriptionEditorPage() {
     const name = patient?.name || 'paciente';
     openWhatsApp(
       patient?.phone,
-      dietWhatsAppMessage(
-        name,
-        { title, meals, totals, notes },
-        profile?.name,
-      ),
+      dietWhatsAppMessage(name, { title, meals, totals, notes }, profile?.name),
     );
   }
 
@@ -102,6 +104,43 @@ export function PrescriptionEditorPage() {
     setMeals((prev) =>
       prev.map((m) => (m.id === activeMealId ? { ...m, items: [...m.items, item] } : m)),
     );
+  }
+
+  async function onCreateCustomFood(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!user) return;
+    setSavingFood(true);
+    setError('');
+    const fd = new FormData(e.currentTarget);
+    const name = String(fd.get('foodName') || '').trim();
+    if (!name) {
+      setError('Informe o nome do alimento.');
+      setSavingFood(false);
+      return;
+    }
+    try {
+      const food = await createCustomFood(user.uid, {
+        name,
+        servingLabel: String(fd.get('servingLabel') || '100 g'),
+        servingGrams: Number(fd.get('servingGrams') || 100) || 100,
+        nutrientsPer100g: {
+          kcal: Number(fd.get('kcal') || 0) || 0,
+          protein: Number(fd.get('protein') || 0) || 0,
+          carbs: Number(fd.get('carbs') || 0) || 0,
+          fat: Number(fd.get('fat') || 0) || 0,
+          fiber: Number(fd.get('fiber') || 0) || 0,
+        },
+      });
+      await reloadFoods();
+      addFood(food);
+      e.currentTarget.reset();
+      setShowCustomFood(false);
+      push(`Alimento “${food.name}” salvo e adicionado.`, 'success');
+    } catch (err) {
+      setError(friendlyFirebaseError(err));
+    } finally {
+      setSavingFood(false);
+    }
   }
 
   function updateItemGrams(mealId: string, index: number, grams: number) {
@@ -333,7 +372,57 @@ export function PrescriptionEditorPage() {
           </section>
 
           <aside className="card-panel food-picker">
-            <h2 style={{ fontSize: '1.1rem' }}>Alimentos</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <h2 style={{ fontSize: '1.1rem', margin: 0 }}>Alimentos</h2>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowCustomFood((v) => !v)}
+              >
+                {showCustomFood ? 'Fechar' : '+ Novo'}
+              </button>
+            </div>
+            {showCustomFood && (
+              <form className="form-grid" onSubmit={onCreateCustomFood} style={{ margin: '0.75rem 0' }}>
+                <div className="field">
+                  <label htmlFor="foodName">Nome</label>
+                  <input id="foodName" name="foodName" required placeholder="Ex.: Pão caseiro" />
+                </div>
+                <div className="form-grid two">
+                  <div className="field">
+                    <label htmlFor="servingGrams">Porção (g)</label>
+                    <input id="servingGrams" name="servingGrams" type="number" min={1} defaultValue={100} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="servingLabel">Rótulo</label>
+                    <input id="servingLabel" name="servingLabel" defaultValue="100 g" />
+                  </div>
+                </div>
+                <p className="field-hint">Valores nutricionais por 100 g</p>
+                <div className="form-grid two">
+                  <div className="field">
+                    <label htmlFor="kcal">kcal</label>
+                    <input id="kcal" name="kcal" type="number" min={0} step="0.1" defaultValue={0} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="protein">Proteína</label>
+                    <input id="protein" name="protein" type="number" min={0} step="0.1" defaultValue={0} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="carbs">Carboidrato</label>
+                    <input id="carbs" name="carbs" type="number" min={0} step="0.1" defaultValue={0} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="fat">Gordura</label>
+                    <input id="fat" name="fat" type="number" min={0} step="0.1" defaultValue={0} />
+                  </div>
+                </div>
+                <input type="hidden" name="fiber" value="0" />
+                <button className="btn btn-secondary" type="submit" disabled={savingFood}>
+                  {savingFood ? 'Salvando…' : 'Salvar e adicionar'}
+                </button>
+              </form>
+            )}
             <div className="field">
               <label htmlFor="food-search">Buscar</label>
               <input
@@ -347,7 +436,10 @@ export function PrescriptionEditorPage() {
               {filteredFoods.map((food) => (
                 <li key={food.id}>
                   <div>
-                    <strong>{food.name}</strong>
+                    <strong>
+                      {food.name}
+                      {food.source === 'custom' ? ' · seu' : ''}
+                    </strong>
                     <span>
                       {food.servingLabel} · {food.nutrientsPer100g.kcal} kcal/100g
                     </span>

@@ -9,6 +9,7 @@ import { PrescriptionEditorPage } from './pages/Prescription';
 import { HelpPage } from './pages/Help';
 import { AgendaPage } from './pages/Agenda';
 import { FinancePage } from './pages/Finance';
+import { SettingsPage } from './pages/Settings';
 
 export function App() {
   return (
@@ -21,6 +22,7 @@ export function App() {
           <Route index element={<DashboardPage />} />
           <Route path="agenda" element={<AgendaPage />} />
           <Route path="financeiro" element={<FinancePage />} />
+          <Route path="configuracoes" element={<SettingsPage />} />
           <Route path="ajuda" element={<HelpPage />} />
           <Route path="pacientes" element={<PatientsPage />} />
           <Route path="pacientes/novo" element={<PatientFormPage />} />
