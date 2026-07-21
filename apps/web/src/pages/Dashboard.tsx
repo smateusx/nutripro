@@ -11,6 +11,7 @@ import {
 import { isFirebaseConfigured } from '../lib/firebase';
 import { friendlyFirebaseError } from '../lib/errors';
 import { EmptyState } from '../components/EmptyState';
+import './Dashboard.css';
 
 function formatWhen(iso: string) {
   try {
@@ -84,17 +85,32 @@ export function DashboardPage() {
     [payments],
   );
 
+  const withApp = patients.filter((p) => p.patientUserId).length;
+  const firstName = profile?.name?.split(' ')[0] || 'nutri';
+
   return (
-    <div>
-      <div className="page-header">
+    <div className="dash">
+      <section className="dash-hero">
         <div>
-          <h1>Olá, {profile?.name?.split(' ')[0] || 'nutri'}</h1>
-          <p>Resumo do consultório: pacientes, agenda e valores em aberto.</p>
+          <p className="dash-kicker">Consultório</p>
+          <h1>Olá, {firstName}</h1>
+          <p className="dash-lead">
+            {loading
+              ? 'Carregando o resumo do dia…'
+              : patients.length === 0
+                ? 'Comece cadastrando seu primeiro paciente.'
+                : `${patients.length} pacientes · ${upcoming.length} consultas à frente`}
+          </p>
         </div>
-        <Link to="/app/pacientes/novo" className="btn btn-primary">
-          Novo paciente
-        </Link>
-      </div>
+        <div className="dash-hero-actions">
+          <Link to="/app/pacientes/novo" className="btn btn-primary">
+            Novo paciente
+          </Link>
+          <Link to="/app/agenda" className="btn btn-secondary">
+            Agenda
+          </Link>
+        </div>
+      </section>
 
       {!isFirebaseConfigured && (
         <div className="alert info" style={{ marginBottom: '1rem' }} role="status">
@@ -109,42 +125,33 @@ export function DashboardPage() {
         </div>
       )}
 
-      <div className="macros" style={{ marginBottom: '1.25rem' }}>
-        <div className="macro-pill">
+      <div className="dash-stats">
+        <div className="dash-stat">
           <strong>{loading ? '…' : patients.length}</strong>
           <span>Pacientes</span>
         </div>
-        <div className="macro-pill">
-          <strong>{loading ? '…' : patients.filter((p) => p.patientUserId).length}</strong>
+        <div className="dash-stat">
+          <strong>{loading ? '…' : withApp}</strong>
           <span>Com app</span>
         </div>
-        <div className="macro-pill">
+        <div className="dash-stat">
           <strong>{loading ? '…' : upcoming.length}</strong>
-          <span>Próximas consultas</span>
+          <span>Próximas</span>
         </div>
-        <div className="macro-pill">
+        <div className="dash-stat">
           <strong>{loading ? '…' : formatMoney(pendingTotal)}</strong>
           <span>Em aberto</span>
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gap: '1rem',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
-          marginBottom: '1rem',
-        }}
-      >
-        <section className="card-panel">
-          <div className="page-header" style={{ marginBottom: '0.75rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Agenda</h2>
-            <Link to="/app/agenda" className="btn btn-ghost">
-              Ver tudo
-            </Link>
+      <div className="dash-grid">
+        <section className="dash-panel">
+          <div className="dash-panel-head">
+            <h2>Agenda</h2>
+            <Link to="/app/agenda">Ver tudo</Link>
           </div>
           {loading ? (
-            <p style={{ color: 'var(--np-muted)' }}>Carregando…</p>
+            <p className="muted">Carregando…</p>
           ) : upcoming.length === 0 ? (
             <EmptyState
               title="Nada agendado"
@@ -153,43 +160,52 @@ export function DashboardPage() {
               actionTo="/app/agenda"
             />
           ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.65rem' }}>
+            <ul className="dash-list">
               {upcoming.map((a) => (
                 <li key={a.id}>
-                  <strong>{a.patientName}</strong>
-                  <div style={{ color: 'var(--np-muted)', fontSize: '0.9rem' }}>
-                    {a.title} · {formatWhen(a.startsAt)}
+                  <div>
+                    <strong>{a.patientName}</strong>
+                    <span>
+                      {a.title} · {formatWhen(a.startsAt)}
+                    </span>
                   </div>
+                  <Link to={`/app/pacientes/${a.patientId}`}>Ficha</Link>
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <section className="card-panel">
-          <div className="page-header" style={{ marginBottom: '0.75rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Financeiro</h2>
-            <Link to="/app/financeiro" className="btn btn-ghost">
-              Ver tudo
-            </Link>
+        <section className="dash-panel">
+          <div className="dash-panel-head">
+            <h2>Financeiro</h2>
+            <Link to="/app/financeiro">Ver tudo</Link>
           </div>
           {loading ? (
-            <p style={{ color: 'var(--np-muted)' }}>Carregando…</p>
+            <p className="muted">Carregando…</p>
           ) : pendingTotal <= 0 ? (
-            <p style={{ color: 'var(--np-muted)', margin: 0 }}>Nenhum valor em aberto.</p>
-          ) : (
-            <p style={{ margin: 0 }}>
-              Há <strong>{formatMoney(pendingTotal)}</strong> pendente.{' '}
-              <Link to="/app/financeiro">Registrar pagamentos</Link>
+            <p className="muted" style={{ margin: 0 }}>
+              Nenhum valor em aberto.
             </p>
+          ) : (
+            <div className="dash-money">
+              <strong>{formatMoney(pendingTotal)}</strong>
+              <span>pendente de recebimento</span>
+              <Link to="/app/financeiro" className="btn btn-secondary">
+                Registrar pagamentos
+              </Link>
+            </div>
           )}
         </section>
       </div>
 
-      <section className="card-panel">
-        <h2 style={{ marginBottom: '0.75rem', fontSize: '1.25rem' }}>Pacientes recentes</h2>
+      <section className="dash-panel">
+        <div className="dash-panel-head">
+          <h2>Pacientes recentes</h2>
+          <Link to="/app/pacientes">Ver lista</Link>
+        </div>
         {loading ? (
-          <p style={{ color: 'var(--np-muted)' }} aria-live="polite">
+          <p className="muted" aria-live="polite">
             Carregando pacientes…
           </p>
         ) : patients.length === 0 ? (
